@@ -1,0 +1,53 @@
+package es.daw2a.bshipalong.web;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest @AutoConfigureMockMvc @Transactional
+class GameRulesHttpTest {
+    @Autowired MockMvc mvc;
+
+    private String create() throws Exception {
+        return mvc.perform(post("/api/games").contentType("application/json")
+                        .content("{\"boardSize\":8}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+    }
+    @Test void playsAndWinsThroughHttp() throws Exception {
+        String game = create();
+        mvc.perform(post(game + "/ships").contentType("application/json").content("""
+                {"shipName":"A","length":1,"startX":0,"startY":0,"isHorizontal":true}
+                """))
+                .andExpect(status().isCreated()).andExpect(header().string("Location", game))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        mvc.perform(post(game + "/attacks").contentType("application/json")
+                        .content("{\"x\":0,\"y\":0}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("WON"));
+        mvc.perform(post(game + "/attacks").contentType("application/json")
+                        .content("{\"x\":1,\"y\":1}"))
+                .andExpect(status().isConflict());
+    }
+    @Test void cancelsAndReturns404() throws Exception {
+        String game = create();
+        mvc.perform(delete(game)).andExpect(status().isNoContent());
+        mvc.perform(get(game)).andExpect(status().isNotFound());
+    }
+    @Test void rejectsInvalidShipAndConflict() throws Exception {
+        String game = create();
+        mvc.perform(post(game + "/ships").contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(game + "/attacks").contentType("application/json")
+                        .content("{\"x\":0,\"y\":0}"))
+                .andExpect(status().isConflict());
+        mvc.perform(post(game + "/ships").contentType("application/json").content("""
+                {"shipName":"A","length":2,"startX":7,"startY":0,"isHorizontal":true}
+                """))
+                .andExpect(status().isBadRequest());
+    }
+}

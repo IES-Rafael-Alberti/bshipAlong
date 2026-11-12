@@ -3,24 +3,36 @@ package es.daw2a.bshipalong.service;
 import es.daw2a.bshipalong.domain.Game;
 import es.daw2a.bshipalong.domain.GameStatus;
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
+import es.daw2a.bshipalong.dto.CreateGameDTO;
+import es.daw2a.bshipalong.repository.AttackRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import es.daw2a.bshipalong.repository.ShipRepository;
 
-import java.util.List;
+import es.daw2a.bshipalong.dto.CreateGameDTO;
+
+
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class GameServiceTest {
-    @Mock GameRepository repository;
-    @InjectMocks GameService service;
+    @Mock
+    GameRepository repository;
+    @Mock
+    ShipRepository shipRepository;
+    @Mock
+    AttackRepository attackRepository;
+    @InjectMocks
+    GameService service;
 
     private Game pending(long id) {
         Game game = new Game();
@@ -35,26 +47,48 @@ class GameServiceTest {
             game.setId(17L);
             return game;
         });
-        var result = service.createGame();
+        CreateGameDTO createGameDTO = new CreateGameDTO(10);
+        var result = service.createGame(createGameDTO);
         assertThat(result.id()).isEqualTo(17L);
         assertThat(result.status()).isEqualTo("PENDING");
     }
+
     @Test
     void retrievesDto() {
         when(repository.findById(17L)).thenReturn(Optional.of(pending(17L)));
         assertThat(service.getGame(17L).id()).isEqualTo(17L);
+
     }
+
     @Test
     void missingGameHasSpecificException() {
         when(repository.findById(999L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getGame(999L))
                 .isInstanceOf(GameNotFoundException.class);
+
     }
+
     @Test
     void listsAndFiltersDtos() {
-        when(repository.findAll()).thenReturn(List.of(pending(1L), pending(2L)));
+        when(repository.findAll()).thenReturn(
+                java.util.List.of(pending(1L), pending(2L)));
         assertThat(service.listGames(null)).hasSize(2);
         assertThat(service.listGames(GameStatus.PENDING)).hasSize(2);
-        assertThat(service.listGames(GameStatus.IN_PROGRESS)).isEmpty();
+        assertThat(service.listGames(GameStatus.IN_PROGRESS)).hasSize(0);
+
     }
+
+    @Test
+    void createsGameWithRequestedBoardSize() {
+        when(repository.save(any(Game.class))).thenAnswer(call -> {
+            Game game = call.getArgument(0);
+            game.setId(17L);
+            return game;
+        });
+
+        var result = service.createGame(new CreateGameDTO(8));
+
+        assertThat(result.boardSize()).isEqualTo(8);
+    }
+
 }

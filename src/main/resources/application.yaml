@@ -8,6 +8,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      ddl-auto: validate #none, validate, update, create, create-drop
+    show-sql: true
   flyway:
     enabled: true

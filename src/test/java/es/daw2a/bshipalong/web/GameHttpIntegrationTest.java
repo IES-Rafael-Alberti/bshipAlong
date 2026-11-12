@@ -20,7 +20,9 @@ class GameHttpIntegrationTest {
 
     @Test
     void createsPersistsAndRetrievesGame() throws Exception {
-        String location = mvc.perform(post("/api/games"))
+        String location = mvc.perform(post("/api/games")
+                        .contentType("application/json")
+                        .content("{\"boardSize\": 10}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith("/api/games/")))
                 .andExpect(jsonPath("$.status").value("PENDING"))
