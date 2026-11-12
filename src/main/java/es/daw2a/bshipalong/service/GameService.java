@@ -18,6 +18,9 @@ import es.daw2a.bshipalong.repository.ShipRepository;
 
 import java.util.List;
 
+import es.daw2a.bshipalong.domain.exceptions.ShipNotFoundException;
+import tools.jackson.databind.JsonNode;
+
 @Service
 @Transactional
 public class GameService {
@@ -52,18 +55,100 @@ public class GameService {
         if (game.getStatus() == GameStatus.WON || game.getStatus() == GameStatus.CANCELLED) {
             throw new IllegalStateException("Cannot place ships on a finished or cancelled game");
         }
-        validatePlacement(game, dto);
-        validateNoOverlap(id, dto);
 
-        Ship ship = Ship.builder().game(game).shipName(dto.shipName())
-                .length(dto.length()).startX(dto.startX()).startY(dto.startY())
-                .isHorizontal(dto.isHorizontal()).sunk(false).build();
+        validateShipConfiguration(game, null,
+                                  dto.shipName(), dto.length(),
+                                  dto.startX(), dto.startY(),
+                                  dto.isHorizontal());
+
+        Ship ship= Ship.builder()
+                .game(game)
+                .shipName(dto.shipName())
+                .length(dto.length())
+                .startX(dto.startX())
+                .startY(dto.startY())
+                .isHorizontal(dto.isHorizontal())
+                .sunk(false)
+                .build();
         game.addShip(ship);
         shipRepository.save(ship);
+
         if (game.getStatus() == GameStatus.PENDING) {
             game.setStatus(GameStatus.IN_PROGRESS);
             repository.save(game);
         }
+        return toResponse(game);
+    }
+
+    public GameResponseDTO replaceShip(Long gameId, Long shipId, PlaceShipDTO dto) {
+        Game game = findGame(gameId);
+        Ship ship = findShip(gameId, shipId);
+        ensureShipEditable(game);
+        validateShipConfiguration(game, shipId, dto.shipName(), dto.length(),
+                dto.startX(), dto.startY(), dto.isHorizontal());
+
+        ship.setShipName(dto.shipName());
+        ship.setLength(dto.length());
+        ship.setStartX(dto.startX());
+        ship.setStartY(dto.startY());
+        ship.setHorizontal(dto.isHorizontal());
+        shipRepository.save(ship);
+        return toResponse(game);
+    }
+
+    public GameResponseDTO patchShip(Long gameId, Long shipId, JsonNode patch) {
+        if (patch == null || !patch.isObject()) {
+            throw new IllegalArgumentException("Patch body must be a JSON object");
+        }
+        Game game = findGame(gameId);
+        Ship ship = findShip(gameId, shipId);
+        ensureShipEditable(game);
+
+        String name = ship.getShipName();
+        int length = ship.getLength();
+        int startX = ship.getStartX();
+        int startY = ship.getStartY();
+        boolean horizontal = ship.isHorizontal();
+        boolean changed = false;
+
+        for (var field : patch.properties()) {
+            String key = field.getKey();
+            JsonNode value = field.getValue();
+            switch (key) {
+                case "shipName" -> {
+                    name = requireText(value, "shipName");
+                    changed = true;
+                }
+                case "length" -> {
+                    length = requireInt(value, "length");
+                    changed = true;
+                }
+                case "startX" -> {
+                    startX = requireInt(value, "startX");
+                    changed = true;
+                }
+                case "startY" -> {
+                    startY = requireInt(value, "startY");
+                    changed = true;
+                }
+                case "isHorizontal" -> {
+                    horizontal = requireBoolean(value, "isHorizontal");
+                    changed = true;
+                }
+                default -> throw new IllegalArgumentException("Field not editable: " + key);
+            }
+        }
+        if (!changed) {
+            throw new IllegalArgumentException("No editable fields provided");
+        }
+
+        validateShipConfiguration(game, shipId, name, length, startX, startY, horizontal);
+        ship.setShipName(name);
+        ship.setLength(length);
+        ship.setStartX(startX);
+        ship.setStartY(startY);
+        ship.setHorizontal(horizontal);
+        shipRepository.save(ship);
         return toResponse(game);
     }
 
@@ -80,11 +165,14 @@ public class GameService {
         List<Ship> ships = shipRepository.findByGame_Id(id);
         if(ships.isEmpty()) { throw new IllegalStateException("No ships placed yet");}
         boolean hit = ships.stream().anyMatch(s -> occupies(s, dto.x(), dto.y()));
-        attackRepository.save(Attack.builder().game(game).x(dto.x()).y(dto.y()).hit(hit).build());
+        attackRepository.save(Attack.builder().game(game)
+                .x(dto.x()).y(dto.y()).hit(hit).build());
         checkSunkShips(game, ships);
         checkGameOver(game, ships);
         return toResponse(game);
     }
+
+
 
     public void cancelGame(Long id) {
         Game game = findGame(id);
@@ -117,22 +205,7 @@ public class GameService {
             }
         }
     }
-    private void validatePlacement(Game game, PlaceShipDTO dto) {
-        if (dto.startX() < 0 || dto.startY() < 0
-                || dto.startX() >= game.getBoardSize() || dto.startY() >= game.getBoardSize()) {
-            throw new IllegalArgumentException("Position out of bounds");
-        }
-        if (dto.isHorizontal() && (long) dto.startX() + dto.length() > game.getBoardSize()) {
-            throw new IllegalArgumentException("Ship does not fit horizontally");
-        }
-        if (!dto.isHorizontal() && (long) dto.startY() + dto.length() > game.getBoardSize()) {
-            throw new IllegalArgumentException("Ship does not fit vertically");
-        }
-        if (shipRepository.findByGame_Id(game.getId()).stream()
-                .anyMatch(ship -> ship.getShipName().equals(dto.shipName()))) {
-            throw new IllegalArgumentException("Ship name already used");
-        }
-    }
+
 
     private boolean occupies(Ship ship, int x, int y) {
         for (int i = 0; i < ship.getLength(); i++) {
@@ -143,16 +216,48 @@ public class GameService {
         return false;
     }
 
-    private void validateNoOverlap(Long id, PlaceShipDTO dto) {
-        for (Ship existing : shipRepository.findByGame_Id(id)) {
-            for (int i = 0; i < dto.length(); i++) {
-                int x = dto.startX() + (dto.isHorizontal() ? i : 0);
-                int y = dto.startY() + (dto.isHorizontal() ? 0 : i);
-                if (occupies(existing, x, y)) {
+    private void validateShipConfiguration(Game game, Long excludeShipId,
+                                           String name, int length, int startX,
+                                           int startY, boolean horizontal) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Ship name is required");
+        }
+        if (length < 1) {
+            throw new IllegalArgumentException("Ship length must be positive");
+        }
+        if (startX < 0 || startY < 0
+                || startX >= game.getBoardSize() || startY >= game.getBoardSize()) {
+            throw new IllegalArgumentException("Position out of bounds");
+        }
+        if (horizontal && (long) startX + length > game.getBoardSize()) {
+            throw new IllegalArgumentException("Ship does not fit horizontally");
+        }
+        if (!horizontal && (long) startY + length > game.getBoardSize()) {
+            throw new IllegalArgumentException("Ship does not fit vertically");
+        }
+
+        List<Ship> existing = shipRepository.findByGame_Id(game.getId());
+        if (existing.stream()
+                .filter(ship -> !isCurrent(ship, excludeShipId))
+                .anyMatch(ship -> ship.getShipName().equals(name))) {
+            throw new IllegalArgumentException("Ship name already used");
+        }
+        for (Ship other : existing) {
+            if (isCurrent(other, excludeShipId)) {
+                continue;
+            }
+            for (int i = 0; i < length; i++) {
+                int x = startX + (horizontal ? i : 0);
+                int y = startY + (horizontal ? 0 : i);
+                if (occupies(other, x, y)) {
                     throw new IllegalArgumentException("Ships cannot overlap");
                 }
             }
         }
+    }
+
+    private boolean isCurrent(Ship ship, Long excludeShipId) {
+        return excludeShipId != null && excludeShipId.equals(ship.getId());
     }
 
     private GameResponseDTO toResponse(Game game) {
@@ -176,5 +281,55 @@ public class GameService {
                 .orElseThrow(() -> new GameNotFoundException(id));
     }
 
+    private Ship findShip(Long gameId, Long shipId) {
+        Ship ship = shipRepository.findById(shipId)
+                .orElseThrow(() -> new ShipNotFoundException(shipId));
+        if (!ship.getGame().getId().equals(gameId)) {
+            throw new ShipNotFoundException(shipId);
+        }
+        return ship;
+    }
 
+    private void ensureShipEditable(Game game) {
+        if (!game.isActive() || game.getStatus() == GameStatus.WON
+                || game.getStatus() == GameStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot edit ships on a finished or cancelled game");
+        }
+        if (!attackRepository.findByGame_Id(game.getId()).isEmpty()) {
+            throw new IllegalStateException("Cannot edit ships after the first attack");
+        }
+    }
+
+    private String requireText(JsonNode value, String field) {
+        if (value.isNull()) {
+            throw new IllegalArgumentException(field + " must not be null");
+        }
+        if (!value.isTextual()) {
+            throw new IllegalArgumentException(field + " must be a string");
+        }
+        return value.asText();
+    }
+
+    private int requireInt(JsonNode value, String field) {
+        if (value.isNull()) {
+            throw new IllegalArgumentException(field + " must not be null");
+        }
+        if (!value.isIntegralNumber()) {
+            throw new IllegalArgumentException(field + " must be an integer");
+        }
+        if (!value.canConvertToInt()) {
+            throw new IllegalArgumentException(field + " is outside the integer range");
+        }
+        return value.asInt();
+    }
+
+    private boolean requireBoolean(JsonNode value, String field) {
+        if (value.isNull()) {
+            throw new IllegalArgumentException(field + " must not be null");
+        }
+        if (!value.isBoolean()) {
+            throw new IllegalArgumentException(field + " must be a boolean");
+        }
+        return value.asBoolean();
+    }
 }

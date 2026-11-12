@@ -16,6 +16,8 @@ import jakarta.validation.Valid;
 
 import java.net.URI;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
+
 
 @RestController
 @RequestMapping("/api/games")
@@ -58,6 +60,21 @@ public class GameController {
     public ResponseEntity<Void> cancel(@PathVariable("id") Long id) {
         service.cancelGame(id);
         return ResponseEntity.noContent().build();
+    }
+
+
+    @PutMapping("/{id}/ships/{shipId}")
+    public ResponseEntity<GameResponseDTO> replaceShip(@PathVariable("id") Long id,
+                                                       @PathVariable("shipId") Long shipId,
+                                                       @Valid @RequestBody PlaceShipDTO dto) {
+        return ResponseEntity.ok(service.replaceShip(id, shipId, dto));
+    }
+
+    @PatchMapping("/{id}/ships/{shipId}")
+    public ResponseEntity<GameResponseDTO> patchShip(@PathVariable("id") Long id,
+                                                     @PathVariable("shipId") Long shipId,
+                                                     @RequestBody JsonNode patch) {
+        return ResponseEntity.ok(service.patchShip(id, shipId, patch));
     }
 
     private ResponseEntity<GameResponseDTO> created(GameResponseDTO game) {

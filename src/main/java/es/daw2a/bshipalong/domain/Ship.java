@@ -4,6 +4,10 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
+@Table(name = "ship", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_ship_game_name",
+                columnNames = {"game_id", "ship_name"})
+})
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Ship {
     @Id

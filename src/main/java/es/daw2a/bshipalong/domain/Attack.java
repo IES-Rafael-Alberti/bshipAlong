@@ -5,6 +5,10 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "attack", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_attack_game_point",
+                columnNames = {"game_id", "x", "y"})
+})
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Attack {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

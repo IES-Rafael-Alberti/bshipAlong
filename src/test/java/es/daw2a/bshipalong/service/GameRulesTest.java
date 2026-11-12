@@ -27,6 +27,10 @@ class GameRulesTest {
         assertThat(result.ships()).hasSize(1);
         assertThat(result.ships().getFirst().shipName()).isEqualTo("A");
         assertThat(ships.findByGame_Id(id)).hasSize(1);
+
+        var stored = ships.findByGame_Id(id);
+        assertThat(stored).hasSize(1);
+        assertThat(stored.getFirst().getGame().getId()).isEqualTo(id);
     }
 
     @Test void firstShipStartsGame() {

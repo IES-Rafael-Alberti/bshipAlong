@@ -2,6 +2,8 @@ package es.daw2a.bshipalong.web;
 
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
 import es.daw2a.bshipalong.dto.ErrorPayload;
+import es.daw2a.bshipalong.domain.exceptions.ShipNotFoundException;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
@@ -56,4 +58,10 @@ public class GlobalExceptionHandler {
         return ResponseEntity.internalServerError()
                 .body(new ErrorPayload("INTERNAL_ERROR", "Unexpected error"));
     }
+
+    @ExceptionHandler(ShipNotFoundException.class)
+    public ResponseEntity<ErrorPayload> missingShip(ShipNotFoundException ex) {
+        return ResponseEntity.status(404).body(new ErrorPayload("NOT_FOUND", ex.getMessage()));
+    }
+
 }
