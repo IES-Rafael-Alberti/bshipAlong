@@ -1,0 +1,60 @@
+package es.daw2a.bshipalong.service;
+
+import es.daw2a.bshipalong.domain.Game;
+import es.daw2a.bshipalong.domain.GameStatus;
+import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
+import es.daw2a.bshipalong.repository.GameRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class GameServiceTest {
+    @Mock GameRepository repository;
+    @InjectMocks GameService service;
+
+    private Game pending(long id) {
+        Game game = new Game();
+        game.setId(id);
+        return game;
+    }
+
+    @Test
+    void createsPendingDto() {
+        when(repository.save(any(Game.class))).thenAnswer(call -> {
+            Game game = call.getArgument(0);
+            game.setId(17L);
+            return game;
+        });
+        var result = service.createGame();
+        assertThat(result.id()).isEqualTo(17L);
+        assertThat(result.status()).isEqualTo("PENDING");
+    }
+    @Test
+    void retrievesDto() {
+        when(repository.findById(17L)).thenReturn(Optional.of(pending(17L)));
+        assertThat(service.getGame(17L).id()).isEqualTo(17L);
+    }
+    @Test
+    void missingGameHasSpecificException() {
+        when(repository.findById(999L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.getGame(999L))
+                .isInstanceOf(GameNotFoundException.class);
+    }
+    @Test
+    void listsAndFiltersDtos() {
+        when(repository.findAll()).thenReturn(List.of(pending(1L), pending(2L)));
+        assertThat(service.listGames(null)).hasSize(2);
+        assertThat(service.listGames(GameStatus.PENDING)).hasSize(2);
+        assertThat(service.listGames(GameStatus.IN_PROGRESS)).isEmpty();
+    }
+}

@@ -10,4 +10,6 @@ public class GameTest {
         var game = new Game();
         assertThat(game.getStatus()).isEqualTo(GameStatus.PENDING);
     }
+
+
 }
