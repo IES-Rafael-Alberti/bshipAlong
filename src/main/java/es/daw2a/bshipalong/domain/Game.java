@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "game")
@@ -23,10 +25,29 @@ public class Game {
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
+    // Lado inverso: mappedBy nombra el campo Java Ship.game, no la columna game_id.
+    // La lista se inicializa para que una partida nueva pueda recibir barcos.
+    @OneToMany(mappedBy = "game")
+    private List<Ship> ships = new ArrayList<>();
+
     public Game() { this(10); }
     public Game(int boardSize) {
         this.boardSize = boardSize;
         this.status = GameStatus.PENDING;
+    }
+
+    // Coordina los dos lados en memoria. No hace INSERT ni valida el tablero.
+    public void addShip(Ship ship) {
+        if (ship == null) {
+            throw new IllegalArgumentException("Ship is required");
+        }
+        if (ship.getGame() != null && ship.getGame() != this) {
+            throw new IllegalStateException("Ship already belongs to another game");
+        }
+        if (!ships.contains(ship)) {
+            ships.add(ship);
+        }
+        ship.setGame(this);
     }
 
     public void cancel() {

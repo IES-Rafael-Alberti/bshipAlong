@@ -9,8 +9,13 @@ public class Ship {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Column(name = "game_id", nullable = false)
-    private Long gameId;
+
+    // Muchos barcos pueden apuntar a la misma partida.
+    // La FK sigue siendo game_id; no se guarda una copia de Game en cada fila.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "game_id", nullable = false)
+    private Game game;
+
     @Column(name = "ship_name", nullable = false, length = 50)
     private String shipName;
     @Column(nullable = false)

@@ -55,9 +55,11 @@ public class GameService {
         validatePlacement(game, dto);
         validateNoOverlap(id, dto);
 
-        shipRepository.save(Ship.builder().gameId(id).shipName(dto.shipName())
+        Ship ship = Ship.builder().game(game).shipName(dto.shipName())
                 .length(dto.length()).startX(dto.startX()).startY(dto.startY())
-                .isHorizontal(dto.isHorizontal()).sunk(false).build());
+                .isHorizontal(dto.isHorizontal()).sunk(false).build();
+        game.addShip(ship);
+        shipRepository.save(ship);
         if (game.getStatus() == GameStatus.PENDING) {
             game.setStatus(GameStatus.IN_PROGRESS);
             repository.save(game);
@@ -71,14 +73,14 @@ public class GameService {
             throw new IllegalStateException("Game is not in progress");
         }
 
-        if(attackRepository.existsByGameIdAndXAndY(id, dto.x(), dto.y())) {
+        if(attackRepository.existsByGame_IdAndXAndY(id, dto.x(), dto.y())) {
             throw new IllegalArgumentException("Position already attacked");
         }
 
-        List<Ship> ships = shipRepository.findByGameId(id);
+        List<Ship> ships = shipRepository.findByGame_Id(id);
         if(ships.isEmpty()) { throw new IllegalStateException("No ships placed yet");}
         boolean hit = ships.stream().anyMatch(s -> occupies(s, dto.x(), dto.y()));
-        attackRepository.save(Attack.builder().gameId(id).x(dto.x()).y(dto.y()).hit(hit).build());
+        attackRepository.save(Attack.builder().game(game).x(dto.x()).y(dto.y()).hit(hit).build());
         checkSunkShips(game, ships);
         checkGameOver(game, ships);
         return toResponse(game);
@@ -98,7 +100,7 @@ public class GameService {
     }
 
     private void checkSunkShips(Game game, List<Ship> ships) {
-        var attacks = attackRepository.findByGameId(game.getId());
+        var attacks = attackRepository.findByGame_Id(game.getId());
         for (Ship ship : ships) {
             boolean allHit = true;
             for (int i = 0; i < ship.getLength(); i++) {
@@ -126,7 +128,7 @@ public class GameService {
         if (!dto.isHorizontal() && (long) dto.startY() + dto.length() > game.getBoardSize()) {
             throw new IllegalArgumentException("Ship does not fit vertically");
         }
-        if (shipRepository.findByGameId(game.getId()).stream()
+        if (shipRepository.findByGame_Id(game.getId()).stream()
                 .anyMatch(ship -> ship.getShipName().equals(dto.shipName()))) {
             throw new IllegalArgumentException("Ship name already used");
         }
@@ -142,7 +144,7 @@ public class GameService {
     }
 
     private void validateNoOverlap(Long id, PlaceShipDTO dto) {
-        for (Ship existing : shipRepository.findByGameId(id)) {
+        for (Ship existing : shipRepository.findByGame_Id(id)) {
             for (int i = 0; i < dto.length(); i++) {
                 int x = dto.startX() + (dto.isHorizontal() ? i : 0);
                 int y = dto.startY() + (dto.isHorizontal() ? 0 : i);
@@ -154,12 +156,12 @@ public class GameService {
     }
 
     private GameResponseDTO toResponse(Game game) {
-        var ships = shipRepository.findByGameId(game.getId()).stream()
+        var ships = shipRepository.findByGame_Id(game.getId()).stream()
                 .map(s -> new GameResponseDTO.ShipDTO(s.getId(), s.getShipName(),
                         s.getLength(), s.getStartX(), s.getStartY(), s.isHorizontal(), s.isSunk()))
                 .toList();
 
-        var attack = attackRepository.findByGameId(game.getId()).stream()
+        var attack = attackRepository.findByGame_Id(game.getId()).stream()
                 .map(a -> new GameResponseDTO.AttackDTO(a.getId(),a.getX(), a.getY(), a.isHit(),a.getCreatedAt()))
                 .toList();
 

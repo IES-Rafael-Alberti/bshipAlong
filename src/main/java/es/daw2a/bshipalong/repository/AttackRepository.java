@@ -4,6 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface AttackRepository extends JpaRepository<Attack, Long> {
-    List<Attack> findByGameId(Long gameId);
-    boolean existsByGameIdAndXAndY(Long gameId, int x, int y);
+    List<Attack> findByGame_Id(Long gameId);
+    boolean existsByGame_IdAndXAndY(Long gameId, int x, int y);
 }

@@ -9,8 +9,12 @@ import java.time.LocalDateTime;
 public class Attack {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Column(name = "game_id", nullable = false)
-    private Long gameId;
+
+    // El ataque también pertenece a una partida. Se conserva la columna game_id.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "game_id", nullable = false)
+    private Game game;
+
     @Column(nullable = false)
     private int x;
     @Column(nullable = false)
