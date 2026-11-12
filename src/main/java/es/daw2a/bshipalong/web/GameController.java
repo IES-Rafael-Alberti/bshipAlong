@@ -1,8 +1,8 @@
 package es.daw2a.bshipalong.web;
 
-import es.daw2a.bshipalong.domain.Game;
+
 import es.daw2a.bshipalong.domain.GameStatus;
-import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
+
 import es.daw2a.bshipalong.dto.GameResponseDTO;
 import es.daw2a.bshipalong.service.GameService;
 import org.springframework.http.ResponseEntity;
@@ -64,18 +64,4 @@ public class GameController {
         return ResponseEntity.created(URI.create("/api/games/" + game.id())).body(game);
     }
 
-    @ExceptionHandler(GameNotFoundException.class)
-    public ResponseEntity<Void> missing(GameNotFoundException ex) {
-        return ResponseEntity.notFound().build();
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Void> badRequest(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().build();
-    }
-
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<Void> conflict(IllegalStateException ex) {
-        return ResponseEntity.status(409).build();
-    }
 }

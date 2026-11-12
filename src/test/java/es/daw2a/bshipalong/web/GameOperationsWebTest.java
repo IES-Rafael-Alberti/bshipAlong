@@ -55,19 +55,12 @@ class GameOperationsWebTest {
         mvc.perform(delete("/api/games/999")).andExpect(status().isNotFound());
     }
 
-    @Test void invalidPlacementReturns400() throws Exception {
-        var request = new PlaceShipDTO("A", 2, 7, 0, true);
-        when(service.placeShip(1L, request)).thenThrow(new IllegalArgumentException("Outside board"));
-        mvc.perform(post("/api/games/1/ships").contentType("application/json").content("""
-                {"shipName":"A","length":2,"startX":7,"startY":0,"isHorizontal":true}
-                """))
-                .andExpect(status().isBadRequest());
-    }
-    @Test void invalidStateReturns409() throws Exception {
+    @Test void invalidStateReturns409() throws Exception
+    {
         when(service.attack(1L, new AttackDTO(0, 0)))
-                .thenThrow(new IllegalStateException("Game is not in progress"));
+                .thenThrow(new IllegalStateException("Game not in progress"));
         mvc.perform(post("/api/games/1/attacks").contentType("application/json")
-                .content("{\"x\":0,\"y\":0}"))
+                        .content("{\"x\":0,\"y\":0}"))
                 .andExpect(status().isConflict());
     }
 }

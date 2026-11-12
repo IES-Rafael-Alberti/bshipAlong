@@ -10,6 +10,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import es.daw2a.bshipalong.dto.CreateGameDTO;
+import es.daw2a.bshipalong.dto.PlaceShipDTO;
+import es.daw2a.bshipalong.dto.AttackDTO;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.List;
 
@@ -35,11 +38,58 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.status").value("PENDING"));
     }
 
+
     @Test
-    void missingGameReturns404() throws Exception {
+    void missingGameHasErrorPayload() throws Exception {
         when(service.getGame(999L)).thenThrow(new GameNotFoundException(999L));
-        mvc.perform(get("/api/games/999")).andExpect(status().isNotFound())
-                .andExpect(content().string(""));
+        mvc.perform(get("/api/games/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.error").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Game not found: 999"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
+    @Test void invalidPlacementHasBadRequestPayload() throws Exception {
+        var ship = new PlaceShipDTO("A", 2, 7, 0, true);
+        when(service.placeShip(1L, ship))
+                .thenThrow(new IllegalArgumentException("Ship does not fit horizontally"));
+        mvc.perform(post("/api/games/1/ships").contentType("application/json").content("""
+                {"shipName":"A","length":2,"startX":7,"startY":0,"isHorizontal":true}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Ship does not fit horizontally"));
+    }
+
+    @Test void invalidStateHasConflictPayload() throws Exception {
+        when(service.attack(1L, new AttackDTO(0, 0)))
+                .thenThrow(new IllegalStateException("Game is not in progress"));
+        mvc.perform(post("/api/games/1/attacks").contentType("application/json")
+                        .content("{\"x\":0,\"y\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value("Game is not in progress"));
+    }
+
+    @Test void validationHasErrorPayload() throws Exception {
+        mvc.perform(post("/api/games").contentType("application/json")
+                        .content("{\"boardSize\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+        verifyNoInteractions(service);
+    }
+
+    @Test void malformedInputsHaveBadRequestPayload() throws Exception {
+        mvc.perform(post("/api/games").contentType("application/json").content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+        mvc.perform(get("/api/games/not-a-number"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+        verifyNoInteractions(service);
     }
 
     @Test
@@ -72,5 +122,24 @@ class GameControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/games/17"))
                 .andExpect(jsonPath("$.boardSize").value(8));
+    }
+
+    @Test void unexpectedFailureHidesInternalDetails() throws Exception {
+        when(service.getGame(77L)).thenThrow(new RuntimeException("Internal database detail"));
+        mvc.perform(get("/api/games/77"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.message").value("Unexpected error"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
+    @Test void protocolErrorsKeepTheirStatus() throws Exception {
+        mvc.perform(put("/api/games"))
+                .andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/games").contentType("text/plain").content("not JSON"))
+                .andExpect(status().isUnsupportedMediaType());
+        when(service.getGame(17L)).thenReturn(pending(17L));
+        mvc.perform(get("/api/games/17").accept("image/png"))
+                .andExpect(status().isNotAcceptable());
     }
 }
