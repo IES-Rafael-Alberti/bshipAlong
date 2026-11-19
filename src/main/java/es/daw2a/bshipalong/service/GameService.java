@@ -45,9 +45,10 @@ public class GameService {
 
     @Transactional(readOnly = true)
     public List<GameResponseDTO> listGames(GameStatus status) {
-        return repository.findAll().stream().filter(Game::isActive)
-                .filter(game -> status == null || game.getStatus() == status)
-                .map(this::toResponse).toList();
+        var games = status == null
+                ? repository.findByActiveTrue()
+                : repository.findByActiveTrueAndStatus(status);
+        return games.stream().map(this::toResponse).toList();
     }
 
     public GameResponseDTO placeShip(Long id, PlaceShipDTO dto) {

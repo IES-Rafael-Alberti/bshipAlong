@@ -70,8 +70,13 @@ class GameServiceTest {
 
     @Test
     void listsAndFiltersDtos() {
-        when(repository.findAll()).thenReturn(
+        when(repository.findByActiveTrue()).thenReturn(
                 java.util.List.of(pending(1L), pending(2L)));
+        when(repository.findByActiveTrueAndStatus(GameStatus.PENDING)).thenReturn(
+                java.util.List.of(pending(1L), pending(2L)));
+        when(repository.findByActiveTrueAndStatus(GameStatus.IN_PROGRESS)).thenReturn(
+                java.util.List.of());
+
         assertThat(service.listGames(null)).hasSize(2);
         assertThat(service.listGames(GameStatus.PENDING)).hasSize(2);
         assertThat(service.listGames(GameStatus.IN_PROGRESS)).hasSize(0);
