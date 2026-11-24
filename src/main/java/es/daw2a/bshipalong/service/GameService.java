@@ -7,6 +7,7 @@ import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
 import es.daw2a.bshipalong.dto.GameResponseDTO;
 import es.daw2a.bshipalong.repository.AttackRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import es.daw2a.bshipalong.dto.CreateGameDTO;
@@ -46,7 +47,7 @@ public class GameService {
     @Transactional(readOnly = true)
     public List<GameResponseDTO> listGames(GameStatus status) {
         var games = status == null
-                ? repository.findByActiveTrue()
+                ? repository.findByActiveTrue(Sort.unsorted())
                 : repository.findByActiveTrueAndStatus(status);
         return games.stream().map(this::toResponse).toList();
     }

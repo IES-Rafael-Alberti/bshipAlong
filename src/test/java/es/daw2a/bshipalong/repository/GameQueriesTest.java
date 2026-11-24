@@ -6,13 +6,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Sort;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
+import org.springframework.data.domain.PageRequest;
 
 @SpringBootTest
 @Transactional
 class GameQueriesTest {
-    @Autowired GameRepository games;
+    @Autowired
+    GameRepository games;
 
     @Test
     void derivedQueryReturnsOnlyActiveGamesWithRequestedStatus() {
@@ -56,5 +60,70 @@ class GameQueriesTest {
                 .extracting(Game::getId)
                 .contains(active.getId())
                 .doesNotContain(cancelled.getId());
+    }
+
+    @Test
+    void activeGamesCanBeSortedBySizeAndId() {
+        Game firstSmall = games.save(new Game(8));
+        Game secondSmall = games.save(new Game(8));
+        Game large = games.save(new Game(12));
+        Game cancelled = new Game(8);
+        cancelled.cancel();
+        games.save(cancelled);
+        games.flush();
+
+        var sort = Sort.by("boardSize")
+                .and(Sort.by("id"));
+        long smallerId = Math.min(firstSmall.getId(), secondSmall.getId());
+        long largerId = Math.max(firstSmall.getId(), secondSmall.getId());
+
+        assertThat(games.findByActiveTrue(sort))
+                .extracting(Game::getId)
+                .containsExactly(smallerId, largerId, large.getId());
+    }
+
+    @Test
+    void activeGamesAreSortedAndPaged() {
+        Game firstSmall = games.save(new Game(8));
+        Game secondSmall = games.save(new Game(8));
+        Game large = games.save(new Game(12));
+        Game cancelled = new Game(15);
+        cancelled.cancel();
+        games.save(cancelled);
+        games.flush();
+
+        var sort = Sort.by("boardSize").and(Sort.by("id"));
+        var first = games.findByActiveTrue(PageRequest.of(0, 2, sort));
+        var second = games.findByActiveTrue(PageRequest.of(1, 2, sort));
+        var empty = games.findByActiveTrue(PageRequest.of(2, 2, sort));
+
+        long smallerId = Math.min(firstSmall.getId(), secondSmall.getId());
+        long largerId = Math.max(firstSmall.getId(), secondSmall.getId());
+        assertThat(first.getContent()).extracting(Game::getId)
+                .containsExactly(smallerId, largerId);
+        assertThat(second.getContent()).extracting(Game::getId)
+                .containsExactly(large.getId());
+        assertThat(empty.getContent()).isEmpty();
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(first.getTotalPages()).isEqualTo(2);
+    }
+
+    @Test
+    void pagedQueryCombinesActiveAndStatus() {
+        Game pending = games.save(new Game(8));
+        Game running = new Game(10);
+        running.setStatus(GameStatus.IN_PROGRESS);
+        games.save(running);
+        Game cancelled = new Game(12);
+        cancelled.cancel();
+        games.save(cancelled);
+        games.flush();
+
+        var request =PageRequest.of(0, 2, Sort.by("id"));
+        var page = games.findByActiveTrueAndStatus(GameStatus.PENDING, request);
+
+        assertThat(page.getContent()).extracting(Game::getId)
+                .containsExactly(pending.getId());
+        assertThat(page.getTotalElements()).isEqualTo(1);
     }
 }
