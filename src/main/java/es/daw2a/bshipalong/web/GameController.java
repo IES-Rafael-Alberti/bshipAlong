@@ -2,16 +2,10 @@ package es.daw2a.bshipalong.web;
 
 
 import es.daw2a.bshipalong.domain.GameStatus;
-
-import es.daw2a.bshipalong.dto.GameResponseDTO;
+import es.daw2a.bshipalong.dto.*;
 import es.daw2a.bshipalong.service.GameService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import es.daw2a.bshipalong.dto.CreateGameDTO;
-import es.daw2a.bshipalong.dto.PlaceShipDTO;
-import es.daw2a.bshipalong.dto.AttackDTO;
-
 import jakarta.validation.Valid;
 
 import java.net.URI;
@@ -39,9 +33,17 @@ public class GameController {
     }
 
     @GetMapping
-    public List<GameResponseDTO> list(
-            @RequestParam(name = "status", required = false) GameStatus status) {
-        return service.listGames(status);
+    public PageResponseDTO<GameResponseDTO> list(
+            @RequestParam(name = "status", required = false) GameStatus status,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page must be greater than or equal to 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("size must be between 1 and 100");
+        }
+        return service.listGames(status, page, size);
     }
 
     @PostMapping("/{id}/ships")

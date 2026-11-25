@@ -2,6 +2,7 @@ package es.daw2a.bshipalong.repository;
 
 import es.daw2a.bshipalong.domain.Game;
 import es.daw2a.bshipalong.domain.GameStatus;
+import es.daw2a.bshipalong.dto.GameSummaryProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -22,4 +23,35 @@ public interface GameRepository extends JpaRepository<Game, Long> {
 
     Page<Game> findByActiveTrue(Pageable pageable);
     Page<Game> findByActiveTrueAndStatus(GameStatus status, Pageable pageable);
+
+    @Query(value = """
+        select new es.daw2a.bshipalong.dto.GameSummaryProjection(
+            g.id, g.boardSize, g.status, g.createdAt
+        )
+        from Game g
+        where g.active = true
+        """,
+            countQuery = """
+        select count(g)
+        from Game g
+        where g.active = true
+        """)
+    Page<GameSummaryProjection> findActiveSummaries(Pageable pageable);
+
+    @Query(value = """
+        select new es.daw2a.bshipalong.dto.GameSummaryProjection(
+            g.id, g.boardSize, g.status, g.createdAt
+        )
+        from Game g
+        where g.active = true
+          and g.status = :status
+        """,
+            countQuery = """
+        select count(g)
+        from Game g
+        where g.active = true
+          and g.status = :status
+        """)
+    Page<GameSummaryProjection> findActiveSummariesByStatus(
+            @Param("status") GameStatus status,Pageable pageable);
 }

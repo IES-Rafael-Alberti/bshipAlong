@@ -2,16 +2,14 @@ package es.daw2a.bshipalong.web;
 
 import es.daw2a.bshipalong.domain.GameStatus;
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
-import es.daw2a.bshipalong.dto.GameResponseDTO;
+import es.daw2a.bshipalong.dto.*;
 import es.daw2a.bshipalong.service.GameService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import es.daw2a.bshipalong.dto.CreateGameDTO;
-import es.daw2a.bshipalong.dto.PlaceShipDTO;
-import es.daw2a.bshipalong.dto.AttackDTO;
+
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.List;
@@ -100,16 +98,22 @@ class GameControllerTest {
 
     @Test
     void listsGames() throws Exception {
-        when(service.listGames(null)).thenReturn(List.of(pending(1L)));
-        mvc.perform(get("/api/games")).andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)));
+        when(service.listGames(null, 0, 20)).thenReturn(
+                new PageResponseDTO<>(java.util.List.of(pending(1L)),
+                        0, 20, 1, 1, true, true));
+        mvc.perform(get("/api/games"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)));
     }
 
     @Test
     void filtersByStatus() throws Exception {
-        when(service.listGames(GameStatus.IN_PROGRESS)).thenReturn(List.of());
+        when(service.listGames(GameStatus.IN_PROGRESS, 0, 20)).thenReturn(
+                new PageResponseDTO<>(java.util.List.of(),
+                        0, 20, 0, 0, true, true));
         mvc.perform(get("/api/games").param("status", "IN_PROGRESS"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)));
     }
 
     @Test

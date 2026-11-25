@@ -13,8 +13,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import es.daw2a.bshipalong.repository.ShipRepository;
 
-import es.daw2a.bshipalong.dto.CreateGameDTO;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
 
+import es.daw2a.bshipalong.dto.CreateGameDTO;
+import org.springframework.data.domain.PageImpl;
 
 import java.util.Optional;
 
@@ -70,17 +73,16 @@ class GameServiceTest {
 
     @Test
     void listsAndFiltersDtos() {
-        when(repository.findByActiveTrue()).thenReturn(
-                java.util.List.of(pending(1L), pending(2L)));
-        when(repository.findByActiveTrueAndStatus(GameStatus.PENDING)).thenReturn(
-                java.util.List.of(pending(1L), pending(2L)));
-        when(repository.findByActiveTrueAndStatus(GameStatus.IN_PROGRESS)).thenReturn(
-                java.util.List.of());
+        when(repository.findByActiveTrue((Pageable) any()))
+                .thenReturn(new PageImpl<>(List.of(pending(1L), pending(2L))));
+        when(repository.findByActiveTrueAndStatus(eq(GameStatus.PENDING), any()))
+                .thenReturn(new PageImpl<>(List.of(pending(1L), pending(2L))));
+        when(repository.findByActiveTrueAndStatus(eq(GameStatus.IN_PROGRESS), any()))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        assertThat(service.listGames(null)).hasSize(2);
-        assertThat(service.listGames(GameStatus.PENDING)).hasSize(2);
-        assertThat(service.listGames(GameStatus.IN_PROGRESS)).hasSize(0);
-
+        assertThat(service.listGames(null, 0, 20).content()).hasSize(2);
+        assertThat(service.listGames(GameStatus.PENDING, 0, 20).content()).hasSize(2);
+        assertThat(service.listGames(GameStatus.IN_PROGRESS, 0, 20).content()).hasSize(0);
     }
 
     @Test

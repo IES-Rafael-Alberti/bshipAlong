@@ -27,13 +27,13 @@ class GameHttpIntegrationTest {
                 .andExpect(header().string("Location", startsWith("/api/games/")))
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andReturn().getResponse().getHeader("Location");
-
         mvc.perform(get(location))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"));
-
         mvc.perform(get("/api/games").param("status", "PENDING"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
     }
 }

@@ -22,6 +22,11 @@ import java.util.List;
 import es.daw2a.bshipalong.domain.exceptions.ShipNotFoundException;
 import tools.jackson.databind.JsonNode;
 
+import es.daw2a.bshipalong.dto.PageResponseDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+
 @Service
 @Transactional
 public class GameService {
@@ -45,11 +50,19 @@ public class GameService {
     }
 
     @Transactional(readOnly = true)
-    public List<GameResponseDTO> listGames(GameStatus status) {
-        var games = status == null
-                ? repository.findByActiveTrue(Sort.unsorted())
-                : repository.findByActiveTrueAndStatus(status);
-        return games.stream().map(this::toResponse).toList();
+    public PageResponseDTO<GameResponseDTO> listGames(GameStatus status, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by("id").ascending());
+        Page<Game> games = status == null
+                ? repository.findByActiveTrue(pageable)
+                : repository.findByActiveTrueAndStatus(status, pageable);
+        return new PageResponseDTO<>(
+                games.map(this::toResponse).getContent(),
+                games.getNumber(),
+                games.getSize(),
+                games.getTotalElements(),
+                games.getTotalPages(),
+                games.isFirst(),
+                games.isLast());
     }
 
     public GameResponseDTO placeShip(Long id, PlaceShipDTO dto) {

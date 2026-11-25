@@ -126,7 +126,8 @@ class GameRulesTest {
         assertThat(stored.isActive()).isFalse();
         assertThat(stored.getStatus()).isEqualTo(GameStatus.CANCELLED);
         assertThat(stored.getCancelledAt()).isNotNull();
-        assertThat(service.listGames(null)).noneMatch(g -> g.id().equals(id));
+        assertThat(service.listGames(null, 0, 20).content())
+                .noneMatch(g -> g.id().equals(id));
         assertThatThrownBy(() -> service.getGame(id)).isInstanceOf(GameNotFoundException.class);
     }
 
