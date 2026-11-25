@@ -12,3 +12,7 @@ spring:
     show-sql: true
   flyway:
     enabled: true
+app:
+  storage:
+    avatars-path: ./data/local
+    type: local
