@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class GamePaginationHttpTest {
     @Autowired MockMvc mvc;
+    @Autowired es.daw2a.bshipalong.security.AccessTokenService tokens;
 
     @Test
     void defaultPageFiltersStatusAndKeepsFullGameResponse() throws Exception {
@@ -68,7 +69,7 @@ class GamePaginationHttpTest {
         String location = create(8);
         create(9);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .delete(location))
+                        .delete(location).header("Authorization", "Bearer " + tokens.issue("regression")))
                 .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/games").param("status", "PENDING"))
@@ -127,6 +128,7 @@ class GamePaginationHttpTest {
 
     private String create(int boardSize) throws Exception {
         return mvc.perform(post("/api/games")
+                        .header("Authorization", "Bearer " + tokens.issue("regression"))
                         .contentType("application/json")
                         .content("{\"boardSize\":" + boardSize + "}"))
                 .andExpect(status().isCreated())

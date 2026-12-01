@@ -12,40 +12,41 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc @Transactional
 class GameRulesHttpTest {
     @Autowired MockMvc mvc;
+    @Autowired es.daw2a.bshipalong.security.AccessTokenService tokens;
 
     private String create() throws Exception {
-        return mvc.perform(post("/api/games").contentType("application/json")
+        return mvc.perform(post("/api/games").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json")
                         .content("{\"boardSize\":8}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
     }
     @Test void playsAndWinsThroughHttp() throws Exception {
         String game = create();
-        mvc.perform(post(game + "/ships").contentType("application/json").content("""
+        mvc.perform(post(game + "/ships").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json").content("""
                 {"shipName":"A","length":1,"startX":0,"startY":0,"isHorizontal":true}
                 """))
                 .andExpect(status().isCreated()).andExpect(header().string("Location", game))
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-        mvc.perform(post(game + "/attacks").contentType("application/json")
+        mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json")
                         .content("{\"x\":0,\"y\":0}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("WON"));
-        mvc.perform(post(game + "/attacks").contentType("application/json")
+        mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json")
                         .content("{\"x\":1,\"y\":1}"))
                 .andExpect(status().isConflict());
     }
     @Test void cancelsAndReturns404() throws Exception {
         String game = create();
-        mvc.perform(delete(game)).andExpect(status().isNoContent());
+        mvc.perform(delete(game).header("Authorization", "Bearer " + tokens.issue("regression"))).andExpect(status().isNoContent());
         mvc.perform(get(game)).andExpect(status().isNotFound());
     }
     @Test void rejectsInvalidShipAndConflict() throws Exception {
         String game = create();
-        mvc.perform(post(game + "/ships").contentType("application/json")
+        mvc.perform(post(game + "/ships").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post(game + "/attacks").contentType("application/json")
+        mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json")
                         .content("{\"x\":0,\"y\":0}"))
                 .andExpect(status().isConflict());
-        mvc.perform(post(game + "/ships").contentType("application/json").content("""
+        mvc.perform(post(game + "/ships").header("Authorization", "Bearer " + tokens.issue("regression")).contentType("application/json").content("""
                 {"shipName":"A","length":2,"startX":7,"startY":0,"isHorizontal":true}
                 """))
                 .andExpect(status().isBadRequest());

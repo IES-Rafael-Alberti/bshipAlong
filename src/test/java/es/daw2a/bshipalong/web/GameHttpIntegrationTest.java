@@ -17,10 +17,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class GameHttpIntegrationTest {
     @Autowired MockMvc mvc;
+    @Autowired es.daw2a.bshipalong.security.AccessTokenService tokens;
 
     @Test
     void createsPersistsAndRetrievesGame() throws Exception {
         String location = mvc.perform(post("/api/games")
+                        .header("Authorization", "Bearer " + tokens.issue("regression"))
                         .contentType("application/json")
                         .content("{\"boardSize\": 10}"))
                 .andExpect(status().isCreated())
