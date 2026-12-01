@@ -2,7 +2,7 @@ package es.daw2a.bshipalong.config;
 
 import es.daw2a.bshipalong.repository.AppUserRepository;
 import es.daw2a.bshipalong.security.AccessTokenService;
-import es.daw2a.bshipalong.security.CredentialVerifier;
+import es.daw2a.bshipalong.security.AppUserDetailsService;
 import es.daw2a.bshipalong.security.LoginService;
 import java.util.Base64;
 import javax.crypto.spec.SecretKeySpec;
@@ -10,9 +10,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -26,8 +30,15 @@ public class ApiSecurityConfiguration {
     }
 
     @Bean
-    CredentialVerifier credentialVerifier(AppUserRepository users, PasswordEncoder encoder) {
-        return new CredentialVerifier(users, encoder);
+    UserDetailsService userDetailsService(AppUserRepository users) {
+        return new AppUserDetailsService(users);
+    }
+
+    @Bean
+    AuthenticationManager authenticationManager(UserDetailsService userDetails, PasswordEncoder encoder) {
+        var provider = new DaoAuthenticationProvider(userDetails);
+        provider.setPasswordEncoder(encoder);
+        return new ProviderManager(provider);
     }
 
     @Bean
@@ -37,8 +48,8 @@ public class ApiSecurityConfiguration {
     }
 
     @Bean
-    LoginService loginService(CredentialVerifier verifier, AccessTokenService tokens) {
-        return new LoginService(verifier, tokens);
+    LoginService loginService(AuthenticationManager authenticationManager, AccessTokenService tokens) {
+        return new LoginService(authenticationManager, tokens);
     }
 
     @Bean
