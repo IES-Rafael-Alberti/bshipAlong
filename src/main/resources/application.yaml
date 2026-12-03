@@ -16,3 +16,7 @@ app:
   storage:
     avatars-path: ./data/local
     type: local
+  # Origen de desarrollo exacto autorizado para CORS; sobrescribir por
+  # entorno (APP_CORS_ALLOWEDORIGIN) cuando cambie el del cliente.
+  cors:
+    allowed-origin: http://localhost:5173

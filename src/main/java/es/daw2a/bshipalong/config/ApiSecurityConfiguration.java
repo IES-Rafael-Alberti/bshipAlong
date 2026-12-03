@@ -7,7 +7,9 @@ import es.daw2a.bshipalong.security.AppUserDetailsService;
 import es.daw2a.bshipalong.security.JwtAuthFilter;
 import es.daw2a.bshipalong.security.LoginService;
 import java.util.Base64;
+import java.util.List;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,6 +25,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 //@EnableMethodSecurity
@@ -55,12 +60,32 @@ public class ApiSecurityConfiguration {
         return new LoginService(authenticationManager, tokens);
     }
 
+    // CORS sencillo para el desarrollo: un único origen exacto, configurable
+    // por entorno con app.cors.allowed-origin, los métodos que la API usa
+    // realmente y las cabeceras Authorization/Content-Type. Sin comodines y
+    // sin credenciales (el JWT viaja en la cabecera Authorization, no en cookies).
     @Bean
-    SecurityFilterChain apiFilterChain(HttpSecurity http, AccessTokenService tokens, AppUserRepository users) throws Exception {
+    CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origin}") String allowedOrigin) {
+        var configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(List.of(allowedOrigin));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", configuration);
+        source.registerCorsConfiguration("/auth/**", configuration);
+        return source;
+    }
+
+    @Bean
+    SecurityFilterChain apiFilterChain(HttpSecurity http, AccessTokenService tokens, AppUserRepository users,
+            @Qualifier("corsConfigurationSource") CorsConfigurationSource corsSource) throws Exception {
         var bearerErrors = new BearerTokenAuthenticationEntryPoint();
         var jwtFilter = new JwtAuthFilter(tokens, users, bearerErrors);
 
         return http
+                // El filtro CORS de Spring Security se integra en la cadena y
+                // atiende las peticiones preflight antes de la autorización.
+                .cors(cors -> cors.configurationSource(corsSource))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
