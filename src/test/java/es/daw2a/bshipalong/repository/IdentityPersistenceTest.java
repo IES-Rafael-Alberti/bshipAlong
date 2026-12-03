@@ -54,7 +54,8 @@ class IdentityPersistenceTest {
 
     @Test
     void usersShareRoleAndRemovingAssignmentKeepsRole() {
-        AppRole player = roles.saveAndFlush(new AppRole("PLAYER"));
+        AppRole player = roles.findByName("PLAYER")
+                .orElseGet(() -> roles.saveAndFlush(new AppRole("PLAYER")));
         AppUser first = users.saveAndFlush(new AppUser("eva"));
         AppUser second = users.saveAndFlush(new AppUser("fran"));
         first.addRole(player);

@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public class JwtAuthFilter extends OncePerRequestFilter {
+    public static final String VERIFIED_TOKEN_ATTRIBUTE = "es.daw2a.bshipalong.security.verifiedToken";
     private final AccessTokenService tokens;
     private final AppUserRepository users;
     private final DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
@@ -41,9 +42,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         if (token != null) {
-            String username;
+            AccessTokenService.VerifiedToken verified;
             try {
-                username = tokens.verify(token);
+                verified = tokens.verifyMetadata(token);
             } catch (JwtException invalid) {
                 SecurityContextHolder.clearContext();
                 // The filter calls the entry point even for public routes when a token is invalid.
@@ -55,6 +56,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // Una cuenta eliminada o sin hash (pre-V6) deja de poder usar el
             // token aunque siga firmado y no caducado: el filtro la rechaza
             // con 401 en lugar de autenticarla sin autoridades.
+            String username = verified.username();
             var account = users.findWithRolesByUsername(username)
                     .filter(user -> user.getPasswordHash() != null);
             if (account.isEmpty()) {
@@ -70,6 +72,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
+            // Controllers receive verified claims, never an untrusted header or raw token.
+            request.setAttribute(VERIFIED_TOKEN_ATTRIBUTE, verified);
         }
         chain.doFilter(request, response);
     }
