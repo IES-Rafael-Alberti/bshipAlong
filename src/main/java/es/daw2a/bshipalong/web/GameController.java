@@ -59,6 +59,8 @@ public class GameController {
     }
 
     @DeleteMapping("/{id}")
+    // Method-level alternative: enable @EnableMethodSecurity and move the role check here.
+    // @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> cancel(@PathVariable("id") Long id) {
         service.cancelGame(id);
         return ResponseEntity.noContent().build();
