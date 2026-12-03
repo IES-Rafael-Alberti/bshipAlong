@@ -25,9 +25,7 @@ public class RegistrationService {
 
     @Transactional
     public void register(String username, String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException("Password exceeds 72 UTF-8 bytes");
-        }
+        validatePasswordPolicy(password);
         var user = new AppUser(username);
         user.changePasswordHash(encoder.encode(password));
         user.addRole(roles.findByName("PLAYER")
@@ -42,6 +40,49 @@ public class RegistrationService {
                 }
             }
             throw ex;
+        }
+    }
+
+    /**
+     * Política de contraseñas del registro, aplicada antes de calcular el
+     * hash BCrypt. El mínimo de longitud lo garantiza la validación del DTO;
+     * aquí se comprueba el límite de 72 bytes UTF-8 de BCrypt y, de forma
+     * explícita y por separado, que aparezca al menos una mayúscula, una
+     * minúscula, un dígito y un símbolo o signo de puntuación. El espacio en
+     * blanco no cuenta como símbolo. El mensaje nunca incluye la contraseña.
+     */
+    private void validatePasswordPolicy(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password exceeds 72 UTF-8 bytes");
+        }
+        boolean hasUppercase = false;
+        boolean hasLowercase = false;
+        boolean hasDigit = false;
+        boolean hasSymbol = false;
+        for (int i = 0; i < password.length(); ) {
+            int codePoint = password.codePointAt(i);
+            i += Character.charCount(codePoint);
+            if (Character.isUpperCase(codePoint)) {
+                hasUppercase = true;
+            } else if (Character.isLowerCase(codePoint)) {
+                hasLowercase = true;
+            } else if (Character.isDigit(codePoint)) {
+                hasDigit = true;
+            } else if (!Character.isWhitespace(codePoint) && !Character.isLetterOrDigit(codePoint)) {
+                hasSymbol = true;
+            }
+        }
+        if (!hasUppercase) {
+            throw new IllegalArgumentException("Password must contain an uppercase letter");
+        }
+        if (!hasLowercase) {
+            throw new IllegalArgumentException("Password must contain a lowercase letter");
+        }
+        if (!hasDigit) {
+            throw new IllegalArgumentException("Password must contain a digit");
+        }
+        if (!hasSymbol) {
+            throw new IllegalArgumentException("Password must contain a symbol or punctuation sign");
         }
     }
 

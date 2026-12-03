@@ -76,18 +76,19 @@ class UserManagementHttpIntegrationTest {
 
     @Test
     void adminCreatesPlayerWhoCanLoginAndDuplicateIsConflict() throws Exception {
-        String body = mapper.writeValueAsString(Map.of("username", "new-user", "password", "valid-password",
+        String password = "Valid-Password1!";
+        String body = mapper.writeValueAsString(Map.of("username", "new-user", "password", password,
                 "roles", new String[]{"ADMIN"}));
         mvc.perform(post("/api/users").header("Authorization", admin)
                         .contentType("application/json").content(body))
                 .andExpect(status().isCreated())
                 .andExpect(content().json("{\"username\":\"new-user\"}", true));
         var created = users.findWithRolesByUsername("new-user").orElseThrow();
-        assertTrue(encoder.matches("valid-password", created.getPasswordHash()));
+        assertTrue(encoder.matches(password, created.getPasswordHash()));
         assertEquals(java.util.Set.of("PLAYER"),
                 created.getRoles().stream().map(role -> role.getName()).collect(java.util.stream.Collectors.toSet()));
         String login = mvc.perform(post("/auth/login").contentType("application/json")
-                        .content("{\"username\":\"new-user\",\"password\":\"valid-password\"}"))
+                        .content(mapper.writeValueAsString(Map.of("username", "new-user", "password", password))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String newToken = "Bearer " + mapper.readTree(login).get("accessToken").asText();
         mvc.perform(get("/api/users").header("Authorization", newToken)).andExpect(status().isForbidden());
@@ -134,7 +135,7 @@ class UserManagementHttpIntegrationTest {
         // Va al final porque la violación de unicidad deja la transacción de prueba
         // marcada para revertir y no admite más peticiones.
         mvc.perform(post("/auth/register").contentType("application/json")
-                        .content("{\"username\":\"zzz-player\",\"password\":\"another-password\"}"))
+                        .content("{\"username\":\"zzz-player\",\"password\":\"Another-Password1!\"}"))
                 .andExpect(status().isConflict());
     }
 
