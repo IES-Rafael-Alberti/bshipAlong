@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.Optional;
+import java.util.List;
 
 public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByUsername(String username);
@@ -17,4 +18,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
             where u.username = :username
             """)
     Optional<AppUser> findWithRolesByUsername(@Param("username") String username);
+
+    @Query("select distinct u from AppUser u left join fetch u.roles order by u.username, u.id")
+    List<AppUser> findAllWithRoles();
 }
