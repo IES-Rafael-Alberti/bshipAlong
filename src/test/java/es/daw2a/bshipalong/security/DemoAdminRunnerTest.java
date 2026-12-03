@@ -56,7 +56,7 @@ class DemoAdminRunnerTest {
 
     @Test
     void collisionDoesNotElevateOrOverwritePlayer() {
-        registration.register("admin-collision", "player-password");
+        registration.register("admin-collision", "Player-Password1!");
         var before = users.findWithRolesByUsername("admin-collision").orElseThrow();
         String hash = before.getPasswordHash();
         new DemoAdminRunner(users, roles, encoder, "admin-collision", "other-password").run();
@@ -64,6 +64,13 @@ class DemoAdminRunnerTest {
         assertEquals(hash, after.getPasswordHash());
         assertEquals(java.util.Set.of("PLAYER"), after.getRoles().stream().map(AppRole::getName)
                 .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void demoWithoutCredentialsDoesNothing() {
+        long before = users.count();
+        new DemoAdminRunner(users, roles, encoder, null, null).run();
+        assertEquals(before, users.count());
     }
 
     @Test
