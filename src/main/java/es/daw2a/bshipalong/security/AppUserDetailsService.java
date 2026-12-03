@@ -11,8 +11,8 @@ import java.util.List;
 /**
  * Carga la cuenta para que Spring Security compare la contraseña.
  * Las cuentas anteriores a V6 (sin hash) se tratan como inexistentes.
- * Los roles no se convierten en autoridades: la autorización por rol
- * todavía no forma parte de esta guía.
+ * El login no necesita autoridades: los roles se resuelven por petición
+ * en JwtAuthFilter a partir del catálogo persistido.
  */
 public class AppUserDetailsService implements UserDetailsService {
     private final AppUserRepository users;

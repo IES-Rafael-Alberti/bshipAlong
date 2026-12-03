@@ -2,7 +2,9 @@ package es.daw2a.bshipalong.config;
 
 import es.daw2a.bshipalong.repository.AppUserRepository;
 import es.daw2a.bshipalong.security.AccessTokenService;
+import jakarta.servlet.DispatcherType;
 import es.daw2a.bshipalong.security.AppUserDetailsService;
+import es.daw2a.bshipalong.security.JwtAuthFilter;
 import es.daw2a.bshipalong.security.LoginService;
 import java.util.Base64;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,14 +15,14 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration(proxyBeanMethods = false)
 public class ApiSecurityConfiguration {
@@ -53,20 +55,26 @@ public class ApiSecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(AccessTokenService tokens) {
-        return tokens::decode;
-    }
+    SecurityFilterChain apiFilterChain(HttpSecurity http, AccessTokenService tokens, AppUserRepository users) throws Exception {
+        var bearerErrors = new BearerTokenAuthenticationEntryPoint();
+        var jwtFilter = new JwtAuthFilter(tokens, users, bearerErrors);
 
-    @Bean
-    SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/games", "/api/games/**").permitAll()
+                        // La cancelación lógica de una partida es una operación ADMIN.
+                        .requestMatchers(HttpMethod.DELETE, "/api/games/{id}").hasRole("ADMIN")
+                        // El despacho ERROR de Tomcat (sendError -> /error) no
+                        // repite la autenticación: si se exigiera, el punto de
+                        // entrada bearer sustituiría el estado real (403 -> 401).
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
+                // Spring Security calls this entry point when a protected route has no authentication.
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(bearerErrors))
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 }

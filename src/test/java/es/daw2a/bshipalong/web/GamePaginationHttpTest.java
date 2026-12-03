@@ -1,9 +1,12 @@
 package es.daw2a.bshipalong.web;
 
+import es.daw2a.bshipalong.repository.AppRoleRepository;
+import es.daw2a.bshipalong.repository.AppUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +22,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class GamePaginationHttpTest {
     @Autowired MockMvc mvc;
     @Autowired es.daw2a.bshipalong.security.AccessTokenService tokens;
+    @Autowired AppUserRepository users;
+    @Autowired AppRoleRepository roles;
+    @Autowired PasswordEncoder encoder;
+
+    // Fixture: solo las pruebas que cancelan una partida reciben ADMIN.
+    private String token(String... roleNames) throws Exception {
+        TestAccounts.ensureAccount(users, roles, encoder, "regression", roleNames);
+        return tokens.issue("regression");
+    }
 
     @Test
     void defaultPageFiltersStatusAndKeepsFullGameResponse() throws Exception {
@@ -69,7 +81,7 @@ class GamePaginationHttpTest {
         String location = create(8);
         create(9);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .delete(location).header("Authorization", "Bearer " + tokens.issue("regression")))
+                        .delete(location).header("Authorization", "Bearer " + token("ADMIN")))
                 .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/games").param("status", "PENDING"))
@@ -128,7 +140,7 @@ class GamePaginationHttpTest {
 
     private String create(int boardSize) throws Exception {
         return mvc.perform(post("/api/games")
-                        .header("Authorization", "Bearer " + tokens.issue("regression"))
+                        .header("Authorization", "Bearer " + token())
                         .contentType("application/json")
                         .content("{\"boardSize\":" + boardSize + "}"))
                 .andExpect(status().isCreated())
