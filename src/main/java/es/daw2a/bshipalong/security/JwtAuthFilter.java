@@ -53,12 +53,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
             // El token solo demuestra la identidad; los roles se leen del
             // catálogo persistido en cada petición, nunca del propio token.
-            // Una cuenta eliminada o sin hash (pre-V6) deja de poder usar el
+            // Una cuenta desactivada o sin hash (pre-V6) deja de poder usar el
             // token aunque siga firmado y no caducado: el filtro la rechaza
             // con 401 en lugar de autenticarla sin autoridades.
             String username = verified.username();
             var account = users.findWithRolesByUsername(username)
-                    .filter(user -> user.getPasswordHash() != null);
+                    .filter(user -> user.isActive() && user.getPasswordHash() != null);
             if (account.isEmpty()) {
                 SecurityContextHolder.clearContext();
                 entryPoint.commence(request, response,

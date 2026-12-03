@@ -24,7 +24,7 @@ public class AppUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) {
         var account = users.findByUsername(username)
-                .filter(user -> user.getPasswordHash() != null)
+                .filter(user -> user.isActive() && user.getPasswordHash() != null)
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown or unusable account"));
         return User.withUsername(account.getUsername())
                 .password(account.getPasswordHash())

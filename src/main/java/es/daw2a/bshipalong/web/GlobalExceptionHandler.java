@@ -64,4 +64,10 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(404).body(new ErrorPayload("NOT_FOUND", ex.getMessage()));
     }
 
+    @ExceptionHandler(es.daw2a.bshipalong.domain.exceptions.UserNotFoundException.class)
+    public ResponseEntity<ErrorPayload> missingUser(
+            es.daw2a.bshipalong.domain.exceptions.UserNotFoundException ex) {
+        return ResponseEntity.status(404).body(new ErrorPayload("NOT_FOUND", ex.getMessage()));
+    }
+
 }

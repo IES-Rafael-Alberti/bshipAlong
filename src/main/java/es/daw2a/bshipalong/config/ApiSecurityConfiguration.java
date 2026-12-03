@@ -68,6 +68,7 @@ public class ApiSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/games", "/api/games/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/users").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/{id}").hasRole("ADMIN")
                         // La cancelación lógica de una partida es una operación ADMIN.
                         .requestMatchers(HttpMethod.DELETE, "/api/games/{id}").hasRole("ADMIN")
                         // El despacho ERROR de Tomcat (sendError -> /error) no

@@ -65,11 +65,12 @@ class UserManagementHttpIntegrationTest {
         assertEquals(2, list.size());
         assertEquals("aaa-admin", list.get(0).get("username").asText());
         assertEquals("zzz-player", list.get(1).get("username").asText());
-        assertEquals(3, list.get(0).size());
+        assertEquals(4, list.get(0).size());
         assertTrue(list.get(0).get("id").asLong() > 0);
         assertEquals("ADMIN", list.get(0).get("roles").get(0).asText());
         assertEquals("PLAYER", list.get(0).get("roles").get(1).asText());
-        assertEquals(3, list.get(1).size());
+        assertTrue(list.get(0).get("active").asBoolean());
+        assertEquals(4, list.get(1).size());
         assertFalse(response.contains("password"));
     }
 
@@ -103,5 +104,52 @@ class UserManagementHttpIntegrationTest {
             mvc.perform(post("/api/users").header("Authorization", admin)
                     .contentType("application/json").content(body)).andExpect(status().isBadRequest());
         }
+    }
+
+    @Test
+    void adminDeactivatesPlayerAndThatAccountStopsAuthenticating() throws Exception {
+        long id = users.findByUsername("zzz-player").orElseThrow().getId();
+
+        mvc.perform(delete("/api/users/" + id)).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/users/" + id).header("Authorization", player))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/users/" + id).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+
+        // El token emitido antes de la baja deja de servir y el login falla.
+        mvc.perform(get("/auth/me").header("Authorization", player)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/login").contentType("application/json")
+                        .content("{\"username\":\"zzz-player\",\"password\":\"player-password\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String list = mvc.perform(get("/api/users").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(mapper.readTree(list).get(1).get("active").asBoolean());
+
+        // Repetir la baja no falla.
+        mvc.perform(delete("/api/users/" + id).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+
+        // El nombre sigue reservado: no se puede reutilizar con otra contraseña.
+        // Va al final porque la violación de unicidad deja la transacción de prueba
+        // marcada para revertir y no admite más peticiones.
+        mvc.perform(post("/auth/register").contentType("application/json")
+                        .content("{\"username\":\"zzz-player\",\"password\":\"another-password\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void adminCannotDeactivateOwnAccount() throws Exception {
+        long id = users.findByUsername("aaa-admin").orElseThrow().getId();
+
+        mvc.perform(delete("/api/users/" + id).header("Authorization", admin))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/users").header("Authorization", admin)).andExpect(status().isOk());
+    }
+
+    @Test
+    void deactivatingAnUnknownUserReturnsNotFound() throws Exception {
+        mvc.perform(delete("/api/users/999999").header("Authorization", admin))
+                .andExpect(status().isNotFound());
     }
 }

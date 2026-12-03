@@ -21,6 +21,9 @@ public class AppUser {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_role",
             joinColumns = @JoinColumn(name = "user_id"),
@@ -35,4 +38,10 @@ public class AppUser {
 
     public void addRole(AppRole role) { roles.add(role); }
     public void removeRole(AppRole role) { roles.remove(role); }
+
+    /**
+     * La cuenta deja de autenticar, pero conserva su nombre y sus datos.
+     * El nombre sigue reservado por la restricción única.
+     */
+    public void deactivate() { this.active = false; }
 }
