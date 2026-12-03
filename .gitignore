@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Entorno local ###
+# Credenciales de desarrollo; nunca versionar el fichero real.
+.env
+.env.local
