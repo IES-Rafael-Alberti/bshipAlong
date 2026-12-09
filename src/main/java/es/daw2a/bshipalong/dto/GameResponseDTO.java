@@ -5,7 +5,7 @@ import java.util.List;
 public record GameResponseDTO(Long id, int boardSize, String status,
                               LocalDateTime createdAt, List<ShipDTO> ships, List<AttackDTO> attacks) {
     // Tipos de salida incluidos dentro de la respuesta de una partida.
-    public record ShipDTO(Long id, String shipName, int length,
-                          int startX, int startY, boolean isHorizontal, boolean sunk) {}
+    public record ShipDTO(Long id, String shipName, Integer length,
+                          Integer startX, Integer startY, Boolean isHorizontal, boolean sunk) {}
     public record AttackDTO(Long id, int x, int y, boolean hit, LocalDateTime createdAt) {}
 }

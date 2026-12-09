@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 
@@ -46,16 +47,29 @@ public class GameController {
         return service.listGames(status, page, size);
     }
 
+    @PostMapping("/{id}/join")
+    public ResponseEntity<GameResponseDTO> join(@PathVariable("id") Long id, Principal principal) {
+        return ResponseEntity.ok(service.joinGame(id, principal == null ? null : principal.getName()));
+    }
+
     @PostMapping("/{id}/ships")
     public ResponseEntity<GameResponseDTO> place(@PathVariable("id") Long id,
-                                                 @Valid @RequestBody PlaceShipDTO dto) {
-        return created(service.placeShip(id, dto));
+                                                 @Valid @RequestBody PlaceShipDTO dto,
+                                                 Principal principal) {
+        GameResponseDTO game = principal == null
+                ? service.placeShip(id, dto)
+                : service.placeShip(id, dto, principal.getName());
+        return created(game);
     }
 
     @PostMapping("/{id}/attacks")
     public ResponseEntity<GameResponseDTO> attack(@PathVariable("id") Long id,
-                                                  @Valid @RequestBody AttackDTO dto) {
-        return created(service.attack(id, dto));
+                                                  @Valid @RequestBody AttackDTO dto,
+                                                  Principal principal) {
+        GameResponseDTO game = principal == null
+                ? service.attack(id, dto)
+                : service.attack(id, dto, principal.getName());
+        return created(game);
     }
 
     @DeleteMapping("/{id}")

@@ -46,6 +46,18 @@ class ShipUpdateHttpTest {
                 .andExpect(status().isCreated());
     }
 
+    private void joinOpponentAndPlaceShip(String game) throws Exception {
+        TestAccounts.ensureAccount(users, roles, encoder, "regression-opponent");
+        String opponent = tokens.issue("regression-opponent");
+        mvc.perform(post(game + "/join").header("Authorization", "Bearer " + opponent))
+                .andExpect(status().isOk());
+        mvc.perform(post(game + "/ships").header("Authorization", "Bearer " + opponent)
+                        .contentType("application/json").content("""
+                        {"shipName":"Opponent","length":1,"startX":7,"startY":7,"isHorizontal":true}
+                        """))
+                .andExpect(status().isCreated());
+    }
+
     private Long shipId(String game) {
         Long gameId = Long.parseLong(game.substring(game.lastIndexOf('/') + 1));
         return ships.findByGame_Id(gameId).getFirst().getId();
@@ -74,6 +86,7 @@ class ShipUpdateHttpTest {
         String game = create();
         place(game, "A", 2, 0, 0, true);
         place(game, "B", 1, 4, 4, false);
+        joinOpponentAndPlaceShip(game);
         Long shipId = shipId(game);
 
         mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + token()).contentType("application/json")

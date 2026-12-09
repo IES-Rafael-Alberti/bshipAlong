@@ -1,15 +1,19 @@
 package es.daw2a.bshipalong.service;
 
+import es.daw2a.bshipalong.domain.AppUser;
 import es.daw2a.bshipalong.domain.Attack;
 import es.daw2a.bshipalong.domain.Board;
 import es.daw2a.bshipalong.domain.Game;
 import es.daw2a.bshipalong.domain.GameStatus;
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
 import es.daw2a.bshipalong.dto.GameResponseDTO;
+import es.daw2a.bshipalong.repository.AppUserRepository;
 import es.daw2a.bshipalong.repository.AttackRepository;
 import es.daw2a.bshipalong.repository.BoardRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import es.daw2a.bshipalong.dto.CreateGameDTO;
@@ -36,21 +40,68 @@ public class GameService {
     private final ShipRepository shipRepository;
     private final AttackRepository attackRepository;
     private final BoardRepository boardRepository;
+    private final AppUserRepository appUserRepository;
 
     public GameService(GameRepository repository, ShipRepository shipRepository,
-                       AttackRepository attackRepository, BoardRepository boardRepository) {
+                       AttackRepository attackRepository, BoardRepository boardRepository,
+                       AppUserRepository appUserRepository) {
         this.repository = repository;
         this.shipRepository = shipRepository;
         this.attackRepository = attackRepository;
         this.boardRepository = boardRepository;
+        this.appUserRepository = appUserRepository;
     }
 
     public GameResponseDTO createGame(CreateGameDTO dto) {
         Game game = repository.save(new Game(dto.boardSize()));
         // Cada partida creada desde ahora tiene su tablero desde el principio;
         // las partidas anteriores ya heredaron el suyo con V9.
-        boardRepository.save(new Board(game));
+        Board board = new Board(game);
+        String username = currentUsername();
+        if (username != null) {
+            board.setPlayer(playerByUsername(username));
+        }
+        boardRepository.save(board);
         return toResponse(game);
+    }
+
+    public GameResponseDTO joinGame(Long gameId, String username) {
+        String effectiveUsername = username != null ? username : currentUsername();
+        if (effectiveUsername == null) {
+            throw new IllegalStateException("Authentication required");
+        }
+        AppUser player = playerByUsername(effectiveUsername);
+        Game game = repository.findById(gameId)
+                .orElseThrow(() -> new GameNotFoundException(gameId));
+        if (boardRepository.findByGame_IdAndPlayer_Id(gameId, player.getId()).isPresent()) {
+            throw new IllegalStateException("Already joined this game");
+        }
+        List<Board> boards = boardRepository.findByGame_IdOrderByIdAsc(gameId);
+        if (boards.size() >= 2) {
+            throw new IllegalStateException("Game is full");
+        }
+        if (!game.isActive() || game.getStatus() == GameStatus.WON
+                || game.getStatus() == GameStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot join a finished or cancelled game");
+        }
+        Board board = new Board(game);
+        board.setPlayer(player);
+        boardRepository.save(board);
+        return toResponse(game);
+    }
+
+    private String currentUsername() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        return authentication.getName();
+    }
+
+    private AppUser playerByUsername(String username) {
+        return appUserRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
     }
 
     // Tablero de la partida en el modelo heredado de V9: uno por partida.
@@ -86,19 +137,24 @@ public class GameService {
     }
 
     public GameResponseDTO placeShip(Long id, PlaceShipDTO dto) {
+        return placeShip(id, dto, currentUsername());
+    }
+
+    public GameResponseDTO placeShip(Long id, PlaceShipDTO dto, String username) {
         Game game = findGame(id);
         if (game.getStatus() == GameStatus.WON || game.getStatus() == GameStatus.CANCELLED) {
             throw new IllegalStateException("Cannot place ships on a finished or cancelled game");
         }
 
-        validateShipConfiguration(game, null,
+        Board board = boardForPlacement(game, username);
+        validateShipConfiguration(game, board, null,
                                   dto.shipName(), dto.length(),
                                   dto.startX(), dto.startY(),
                                   dto.isHorizontal());
 
         Ship ship= Ship.builder()
                 .game(game)
-                .board(boardOf(game))
+                .board(board)
                 .shipName(dto.shipName())
                 .length(dto.length())
                 .startX(dto.startX())
@@ -116,11 +172,20 @@ public class GameService {
         return toResponse(game);
     }
 
+    private Board boardForPlacement(Game game, String username) {
+        if (username == null) {
+            return boardOf(game);
+        }
+        AppUser player = playerByUsername(username);
+        return boardRepository.findByGame_IdAndPlayer_Id(game.getId(), player.getId())
+                .orElseThrow(() -> new IllegalStateException("You are not part of this game"));
+    }
+
     public GameResponseDTO replaceShip(Long gameId, Long shipId, PlaceShipDTO dto) {
         Game game = findGame(gameId);
         Ship ship = findShip(gameId, shipId);
         ensureShipEditable(game);
-        validateShipConfiguration(game, shipId, dto.shipName(), dto.length(),
+        validateShipConfiguration(game, ship.getBoard(), shipId, dto.shipName(), dto.length(),
                 dto.startX(), dto.startY(), dto.isHorizontal());
 
         ship.setShipName(dto.shipName());
@@ -178,7 +243,7 @@ public class GameService {
             throw new IllegalArgumentException("No editable fields provided");
         }
 
-        validateShipConfiguration(game, shipId, name, length, startX, startY, horizontal);
+        validateShipConfiguration(game, ship.getBoard(), shipId, name, length, startX, startY, horizontal);
         ship.setShipName(name);
         ship.setLength(length);
         ship.setStartX(startX);
@@ -189,24 +254,51 @@ public class GameService {
     }
 
     public GameResponseDTO attack(Long id, AttackDTO dto) {
+        return attack(id, dto, currentUsername());
+    }
+
+    public GameResponseDTO attack(Long id, AttackDTO dto, String username) {
         Game game = findGame(id);
         if (game.getStatus() != GameStatus.IN_PROGRESS) {
             throw new IllegalStateException("Game is not in progress");
         }
 
-        if(attackRepository.existsByGame_IdAndXAndY(id, dto.x(), dto.y())) {
+        Board targetBoard = targetBoard(game, username);
+        boolean alreadyAttacked = attackRepository.findByGame_Id(id).stream()
+                .anyMatch(a -> a.getBoard().getId().equals(targetBoard.getId())
+                        && a.getX() == dto.x() && a.getY() == dto.y());
+        if (alreadyAttacked) {
             throw new IllegalArgumentException("Position already attacked");
         }
 
-        List<Ship> ships = shipRepository.findByGame_Id(id);
+        List<Ship> ships = shipsOf(game, targetBoard);
         if(ships.isEmpty()) { throw new IllegalStateException("No ships placed yet");}
         boolean hit = ships.stream().anyMatch(s -> occupies(s, dto.x(), dto.y()));
         attackRepository.save(Attack.builder().game(game)
-                .board(boardOf(game))
+                .board(targetBoard)
                 .x(dto.x()).y(dto.y()).hit(hit).build());
-        checkSunkShips(game, ships);
+        checkSunkShips(game, targetBoard, ships);
         checkGameOver(game, ships);
         return toResponse(game);
+    }
+
+    private Board targetBoard(Game game, String username) {
+        if (username == null) {
+            return boardOf(game);
+        }
+        AppUser player = playerByUsername(username);
+        Board ownBoard = boardRepository.findByGame_IdAndPlayer_Id(game.getId(), player.getId())
+                .orElseThrow(() -> new IllegalStateException("You are not part of this game"));
+        return boardRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()
+                .filter(board -> !board.getId().equals(ownBoard.getId()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No opponent to attack"));
+    }
+
+    private List<Ship> shipsOf(Game game, Board board) {
+        return shipRepository.findByGame_Id(game.getId()).stream()
+                .filter(ship -> ship.getBoard().getId().equals(board.getId()))
+                .toList();
     }
 
 
@@ -224,8 +316,10 @@ public class GameService {
         }
     }
 
-    private void checkSunkShips(Game game, List<Ship> ships) {
-        var attacks = attackRepository.findByGame_Id(game.getId());
+    private void checkSunkShips(Game game, Board board, List<Ship> ships) {
+        var attacks = attackRepository.findByGame_Id(game.getId()).stream()
+                .filter(attack -> attack.getBoard().getId().equals(board.getId()))
+                .toList();
         for (Ship ship : ships) {
             boolean allHit = true;
             for (int i = 0; i < ship.getLength(); i++) {
@@ -253,7 +347,7 @@ public class GameService {
         return false;
     }
 
-    private void validateShipConfiguration(Game game, Long excludeShipId,
+    private void validateShipConfiguration(Game game, Board board, Long excludeShipId,
                                            String name, int length, int startX,
                                            int startY, boolean horizontal) {
         if (name == null || name.isBlank()) {
@@ -273,7 +367,7 @@ public class GameService {
             throw new IllegalArgumentException("Ship does not fit vertically");
         }
 
-        List<Ship> existing = shipRepository.findByGame_Id(game.getId());
+        List<Ship> existing = shipsOf(game, board);
         if (existing.stream()
                 .filter(ship -> !isCurrent(ship, excludeShipId))
                 .anyMatch(ship -> ship.getShipName().equals(name))) {
@@ -298,9 +392,17 @@ public class GameService {
     }
 
     private GameResponseDTO toResponse(Game game) {
+        String username = currentUsername();
+        Board ownBoard = null;
+        if (username != null) {
+            AppUser player = playerByUsername(username);
+            ownBoard = boardRepository.findByGame_IdAndPlayer_Id(game.getId(), player.getId())
+                    .orElse(null);
+        }
+        Board responseBoard = ownBoard;
         var ships = shipRepository.findByGame_Id(game.getId()).stream()
-                .map(s -> new GameResponseDTO.ShipDTO(s.getId(), s.getShipName(),
-                        s.getLength(), s.getStartX(), s.getStartY(), s.isHorizontal(), s.isSunk()))
+                .map(s -> toShipResponse(s, username == null
+                        || responseBoard != null && s.getBoard().getId().equals(responseBoard.getId())))
                 .toList();
 
         var attack = attackRepository.findByGame_Id(game.getId()).stream()
@@ -309,6 +411,16 @@ public class GameService {
 
         return new GameResponseDTO(game.getId(), game.getBoardSize(), game.getStatus().name(),
                 game.getCreatedAt(), ships, attack);
+    }
+
+    private GameResponseDTO.ShipDTO toShipResponse(Ship ship, boolean visible) {
+        if (!visible) {
+            return new GameResponseDTO.ShipDTO(ship.getId(), ship.getShipName(),
+                    null, null, null, null, ship.isSunk());
+        }
+        return new GameResponseDTO.ShipDTO(ship.getId(), ship.getShipName(),
+                ship.getLength(), ship.getStartX(), ship.getStartY(),
+                ship.isHorizontal(), ship.isSunk());
     }
 
 

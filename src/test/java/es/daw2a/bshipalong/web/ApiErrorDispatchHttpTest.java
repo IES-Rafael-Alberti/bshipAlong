@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 // Prueba defensiva contra el servidor real (Tomcat en puerto aleatorio, H2).
@@ -30,6 +31,7 @@ class ApiErrorDispatchHttpTest {
     @Autowired PasswordEncoder encoder;
     @Autowired GameRepository games;
     @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private long gameId;
@@ -115,6 +117,7 @@ class ApiErrorDispatchHttpTest {
                     user.removeRole(role);
                 }
                 users.saveAndFlush(user);
+                jdbc.update("UPDATE board SET player_id = NULL WHERE player_id = ?", user.getId());
                 users.delete(user);
             });
         }

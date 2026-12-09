@@ -2,6 +2,7 @@ package es.daw2a.bshipalong.security;
 
 import es.daw2a.bshipalong.domain.AppUser;
 import es.daw2a.bshipalong.repository.AppUserRepository;
+import es.daw2a.bshipalong.repository.BoardRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +31,7 @@ class JwtAuthFilterAccountGuardTest {
     @Autowired MockMvc mvc;
     @Autowired AccessTokenService tokens;
     @Autowired AppUserRepository users;
+    @Autowired BoardRepository boards;
     @Autowired PasswordEncoder encoder;
     @Autowired ObjectMapper mapper;
 
@@ -57,7 +59,16 @@ class JwtAuthFilterAccountGuardTest {
                         .content("{\"boardSize\":8}"))
                 .andExpect(status().isCreated());
 
-        users.delete(users.findByUsername("guard-deleted").orElseThrow());
+        var deletedUser = users.findByUsername("guard-deleted").orElseThrow();
+        boards.findAll().stream()
+                .filter(board -> board.getPlayer() != null
+                        && deletedUser.getId().equals(board.getPlayer().getId()))
+                .forEach(board -> {
+                    board.setPlayer(null);
+                    boards.save(board);
+                });
+        boards.flush();
+        users.delete(deletedUser);
         users.flush();
 
         mvc.perform(post("/api/games")
