@@ -1,6 +1,12 @@
 package es.daw2a.bshipalong.service;
 
 import es.daw2a.bshipalong.domain.Ship;
+import es.daw2a.bshipalong.domain.AppUser;
+import es.daw2a.bshipalong.repository.AppUserRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.util.List;
 import es.daw2a.bshipalong.dto.CreateGameDTO;
 import es.daw2a.bshipalong.dto.GameResponseDTO;
 import es.daw2a.bshipalong.dto.PlaceShipDTO;
@@ -21,8 +27,17 @@ class ShipUpdateRulesTest {
     @Autowired GameService service;
     @Autowired ShipRepository ships;
     @Autowired ObjectMapper mapper;
+    @Autowired AppUserRepository users;
+
+    // Las reglas de edición se prueban como dueño autenticado del tablero.
+    @AfterEach void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
 
     private Long game() {
+        users.save(new AppUser("ship-owner"));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ship-owner", null, List.of()));
         return service.createGame(new CreateGameDTO(8)).id();
     }
 
@@ -91,7 +106,8 @@ class ShipUpdateRulesTest {
         Long gameId = game();
         Long shipId = place(gameId, "A", 2, 0, 0, true);
         place(gameId, "B", 1, 4, 4, false);
-        service.attack(gameId, new es.daw2a.bshipalong.dto.AttackDTO(7, 7));
+        // El ataque heredado anónimo permite preparar el estado sin cambiar la flota del dueño.
+        service.attack(gameId, new es.daw2a.bshipalong.dto.AttackDTO(7, 7), null);
 
         assertThatThrownBy(() -> service.replaceShip(gameId, shipId,
                 new PlaceShipDTO("A", 2, 0, 1, true)))

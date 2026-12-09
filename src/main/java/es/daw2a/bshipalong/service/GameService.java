@@ -12,6 +12,7 @@ import es.daw2a.bshipalong.repository.AttackRepository;
 import es.daw2a.bshipalong.repository.BoardRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -83,6 +84,10 @@ public class GameService {
         if (!game.isActive() || game.getStatus() == GameStatus.WON
                 || game.getStatus() == GameStatus.CANCELLED) {
             throw new IllegalStateException("Cannot join a finished or cancelled game");
+        }
+        // Un tablero heredado no tiene dueño: añadir otro produciría una partida mixta.
+        if (boards.stream().anyMatch(board -> board.getPlayer() == null)) {
+            throw new IllegalStateException("Cannot join a game with an unowned legacy board");
         }
         Board board = new Board(game);
         board.setPlayer(player);
@@ -184,6 +189,8 @@ public class GameService {
     public GameResponseDTO replaceShip(Long gameId, Long shipId, PlaceShipDTO dto) {
         Game game = findGame(gameId);
         Ship ship = findShip(gameId, shipId);
+        // Comprobar el dueño antes de validar o modificar la configuración.
+        ensureShipOwner(ship);
         ensureShipEditable(game);
         validateShipConfiguration(game, ship.getBoard(), shipId, dto.shipName(), dto.length(),
                 dto.startX(), dto.startY(), dto.isHorizontal());
@@ -203,6 +210,8 @@ public class GameService {
         }
         Game game = findGame(gameId);
         Ship ship = findShip(gameId, shipId);
+        // Comprobar el dueño antes de validar o modificar la configuración.
+        ensureShipOwner(ship);
         ensureShipEditable(game);
 
         String name = ship.getShipName();
@@ -393,16 +402,35 @@ public class GameService {
 
     private GameResponseDTO toResponse(Game game) {
         String username = currentUsername();
+        List<Board> boards = boardRepository.findByGame_IdOrderByIdAsc(game.getId());
+        // Una partida es de jugadores si al menos un tablero tiene dueño. Las
+        // partidas anteriores a V10 no lo tienen y conservan la respuesta
+        // completa heredada; ya no se crean por HTTP.
+        boolean playerGame = boards.stream().anyMatch(board -> board.getPlayer() != null);
         Board ownBoard = null;
         if (username != null) {
             AppUser player = playerByUsername(username);
-            ownBoard = boardRepository.findByGame_IdAndPlayer_Id(game.getId(), player.getId())
+            ownBoard = boards.stream()
+                    .filter(board -> board.getPlayer() != null
+                            && board.getPlayer().getId().equals(player.getId()))
+                    .findFirst()
                     .orElse(null);
         }
-        Board responseBoard = ownBoard;
+
+        // Ni anónimos ni usuarios ajenos reciben flotas o ataques, incluso
+        // cuando la partida ha terminado y las flotas se revelan a sus jugadores.
+        if (playerGame && ownBoard == null) {
+            return new GameResponseDTO(game.getId(), game.getBoardSize(), game.getStatus().name(),
+                    game.getCreatedAt(), List.of(), List.of());
+        }
+
+        // Hasta la victoria, cada jugador solo ve las posiciones de su flota.
+        boolean revealAll = game.getStatus() == GameStatus.WON;
+        Board viewerBoard = ownBoard;
         var ships = shipRepository.findByGame_Id(game.getId()).stream()
-                .map(s -> toShipResponse(s, username == null
-                        || responseBoard != null && s.getBoard().getId().equals(responseBoard.getId())))
+                .map(s -> toShipResponse(s, !playerGame
+                        || revealAll
+                        || viewerBoard != null && s.getBoard().getId().equals(viewerBoard.getId())))
                 .toList();
 
         var attack = attackRepository.findByGame_Id(game.getId()).stream()
@@ -437,6 +465,15 @@ public class GameService {
             throw new ShipNotFoundException(shipId);
         }
         return ship;
+    }
+
+    // Sin usuario o sin dueño no hay autorización, tampoco en partidas heredadas.
+    private void ensureShipOwner(Ship ship) {
+        String username = currentUsername();
+        AppUser owner = ship.getBoard() == null ? null : ship.getBoard().getPlayer();
+        if (username == null || owner == null || !username.equals(owner.getUsername())) {
+            throw new AccessDeniedException("Only the board owner can edit this ship");
+        }
     }
 
     private void ensureShipEditable(Game game) {

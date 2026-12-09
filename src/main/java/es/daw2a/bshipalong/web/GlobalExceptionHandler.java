@@ -5,6 +5,7 @@ import es.daw2a.bshipalong.dto.ErrorPayload;
 import es.daw2a.bshipalong.domain.exceptions.ShipNotFoundException;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -23,6 +24,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorPayload> badRequest(IllegalArgumentException ex) {
         return ResponseEntity.badRequest().body(new ErrorPayload("BAD_REQUEST", ex.getMessage()));
+    }
+    // La falta de autorización es distinta de un conflicto de estado de la partida.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorPayload> forbidden(AccessDeniedException ex) {
+        return ResponseEntity.status(403).body(new ErrorPayload("FORBIDDEN", ex.getMessage()));
     }
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorPayload> conflict(IllegalStateException ex) {
