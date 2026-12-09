@@ -4,10 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "ship", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_ship_game_name",
-                columnNames = {"game_id", "ship_name"})
-})
+@Table(name = "ship") // la unicidad ya no se declara aquí: V9 la fija por tablero en la BD
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Ship {
     @Id
@@ -19,6 +16,13 @@ public class Ship {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "game_id", nullable = false)
     private Game game;
+
+    // Tablero al que pertenece el barco (V9). Se conserva game_id de forma
+    // transitoria; la FK compuesta fk_ship_board_game garantiza que el barco
+    // no pueda apuntar a una partida distinta de la del tablero.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "board_id", nullable = false)
+    private Board board;
 
     @Column(name = "ship_name", nullable = false, length = 50)
     private String shipName;

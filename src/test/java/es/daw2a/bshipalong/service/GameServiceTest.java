@@ -5,6 +5,7 @@ import es.daw2a.bshipalong.domain.GameStatus;
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
 import es.daw2a.bshipalong.dto.CreateGameDTO;
 import es.daw2a.bshipalong.repository.AttackRepository;
+import es.daw2a.bshipalong.repository.BoardRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +35,8 @@ class GameServiceTest {
     ShipRepository shipRepository;
     @Mock
     AttackRepository attackRepository;
+    @Mock
+    BoardRepository boardRepository;
     @InjectMocks
     GameService service;
 

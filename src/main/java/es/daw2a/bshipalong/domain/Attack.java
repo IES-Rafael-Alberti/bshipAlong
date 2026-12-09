@@ -5,10 +5,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "attack", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_attack_game_point",
-                columnNames = {"game_id", "x", "y"})
-})
+@Table(name = "attack") // la unicidad ya no se declara aquí: V9 la fija por tablero en la BD
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Attack {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,6 +15,12 @@ public class Attack {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "game_id", nullable = false)
     private Game game;
+
+    // Tablero contra el que se registra el ataque (V9). La FK compuesta
+    // fk_attack_board_game garantiza que el tablero pertenezca a game_id.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "board_id", nullable = false)
+    private Board board;
 
     @Column(nullable = false)
     private int x;

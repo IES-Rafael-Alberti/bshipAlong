@@ -22,7 +22,7 @@ class PostgresVerificationIT {
     void migrationsAndQueriesWorkOnPostgres() {
         assertThat(jdbc.queryForObject(
                 "select count(*) from flyway_schema_history where success = true",
-                Integer.class)).isEqualTo(4);
+                Integer.class)).isEqualTo(9);
         Game pending = games.saveAndFlush(new Game(8));
         Game big = games.saveAndFlush(new Game(12));
         Game cancelled = new Game(15);

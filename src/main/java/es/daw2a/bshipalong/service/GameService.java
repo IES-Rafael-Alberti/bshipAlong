@@ -1,11 +1,13 @@
 package es.daw2a.bshipalong.service;
 
 import es.daw2a.bshipalong.domain.Attack;
+import es.daw2a.bshipalong.domain.Board;
 import es.daw2a.bshipalong.domain.Game;
 import es.daw2a.bshipalong.domain.GameStatus;
 import es.daw2a.bshipalong.domain.exceptions.GameNotFoundException;
 import es.daw2a.bshipalong.dto.GameResponseDTO;
 import es.daw2a.bshipalong.repository.AttackRepository;
+import es.daw2a.bshipalong.repository.BoardRepository;
 import es.daw2a.bshipalong.repository.GameRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -33,15 +35,33 @@ public class GameService {
     private final GameRepository repository;
     private final ShipRepository shipRepository;
     private final AttackRepository attackRepository;
+    private final BoardRepository boardRepository;
 
-    public GameService(GameRepository repository, ShipRepository shipRepository, AttackRepository attackRepository) {
+    public GameService(GameRepository repository, ShipRepository shipRepository,
+                       AttackRepository attackRepository, BoardRepository boardRepository) {
         this.repository = repository;
         this.shipRepository = shipRepository;
         this.attackRepository = attackRepository;
+        this.boardRepository = boardRepository;
     }
 
     public GameResponseDTO createGame(CreateGameDTO dto) {
-        return toResponse(repository.save(new Game(dto.boardSize())));
+        Game game = repository.save(new Game(dto.boardSize()));
+        // Cada partida creada desde ahora tiene su tablero desde el principio;
+        // las partidas anteriores ya heredaron el suyo con V9.
+        boardRepository.save(new Board(game));
+        return toResponse(game);
+    }
+
+    // Tablero de la partida en el modelo heredado de V9: uno por partida.
+    // Para partidas muy antiguas sin tablero, lo crea la primera vez que hace falta.
+    private Board boardOf(Game game) {
+        return boardRepository.findFirstByGame_Id(game.getId())
+                .orElseGet(() -> {
+                    Board board = new Board(game);
+                    boardRepository.save(board);
+                    return board;
+                });
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +98,7 @@ public class GameService {
 
         Ship ship= Ship.builder()
                 .game(game)
+                .board(boardOf(game))
                 .shipName(dto.shipName())
                 .length(dto.length())
                 .startX(dto.startX())
@@ -181,6 +202,7 @@ public class GameService {
         if(ships.isEmpty()) { throw new IllegalStateException("No ships placed yet");}
         boolean hit = ships.stream().anyMatch(s -> occupies(s, dto.x(), dto.y()));
         attackRepository.save(Attack.builder().game(game)
+                .board(boardOf(game))
                 .x(dto.x()).y(dto.y()).hit(hit).build());
         checkSunkShips(game, ships);
         checkGameOver(game, ships);

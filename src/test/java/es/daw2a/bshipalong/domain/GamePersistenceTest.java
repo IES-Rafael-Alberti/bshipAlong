@@ -17,11 +17,21 @@ class GamePersistenceTest {
     private Game game() {
         Game game = new Game(8);
         em.persist(game);
+        // Cada partida de este test tiene también su tablero heredado (modelo V9).
+        em.persist(new Board(game));
         return game;
+    }
+
+    private Board boardOf(Game game) {
+        return em.createQuery("select b from Board b where b.game = :game", Board.class)
+                .setParameter("game", game)
+                .getSingleResult();
     }
 
     private Ship ship(Game game, String name) {
         Ship ship = new Ship();
+        ship.setGame(game);
+        ship.setBoard(boardOf(game));
         ship.setShipName(name);
         ship.setLength(1);
         ship.setStartX(0);
@@ -35,6 +45,7 @@ class GamePersistenceTest {
     private Attack attack(Game game, int x, int y) {
         Attack attack = new Attack();
         attack.setGame(game);
+        attack.setBoard(boardOf(game));
         attack.setX(x);
         attack.setY(y);
         attack.setHit(false);
