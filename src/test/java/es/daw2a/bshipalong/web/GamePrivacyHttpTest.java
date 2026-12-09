@@ -10,7 +10,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -101,7 +100,7 @@ class GamePrivacyHttpTest {
 
     @Test
     void participantStillSeesOwnFleetAndAttacks() throws Exception {
-        // Un impacto hunde el único barco rival y permite comprobar la revelación al ganar.
+        // Un impacto hunde el único barco rival; su objeto sigue siendo privado.
         String owner = token("privacy-owner-3");
         String opponent = token("privacy-opponent");
         String game = create(owner);
@@ -112,6 +111,8 @@ class GamePrivacyHttpTest {
         mvc.perform(post(game + "/join").header("Authorization", "Bearer " + opponent))
                 .andExpect(status().isOk());
         place(game, opponent, "Opponent", 6, 6);
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + owner)).andExpect(status().isOk());
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + opponent)).andExpect(status().isOk());
         mvc.perform(post(game + "/attacks")
                         .header("Authorization", "Bearer " + owner)
                         .contentType("application/json")
@@ -121,9 +122,12 @@ class GamePrivacyHttpTest {
         mvc.perform(get(game).header("Authorization", "Bearer " + owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("WON"))
-                .andExpect(jsonPath("$.ships", hasSize(2)))
+                .andExpect(jsonPath("$.ships", hasSize(1)))
                 .andExpect(jsonPath("$.attacks", hasSize(1)))
-                // Al terminar la partida, el participante ya ve ambas flotas.
-                .andExpect(jsonPath("$.ships[?(@.shipName == 'Opponent')].startX", contains(6)));
+                .andExpect(jsonPath("$.ships[0].shipName").value("Owner"));
+        mvc.perform(get(game).header("Authorization", "Bearer " + opponent))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ships", hasSize(1)))
+                .andExpect(jsonPath("$.ships[0].shipName").value("Opponent"));
     }
 }

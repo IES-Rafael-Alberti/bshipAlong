@@ -24,6 +24,12 @@ public class Game {
     private boolean active = true;
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
+    @Column(name = "creator_board_id")
+    private Long creatorBoardId;
+    @Column(name = "turn_board_id")
+    private Long turnBoardId;
+    @Column(name = "winner_board_id")
+    private Long winnerBoardId;
 
     // Lado inverso: mappedBy nombra el campo Java Ship.game, no la columna game_id.
     // La lista se inicializa para que una partida nueva pueda recibir barcos.

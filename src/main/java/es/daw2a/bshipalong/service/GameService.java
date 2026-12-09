@@ -63,17 +63,21 @@ public class GameService {
             board.setPlayer(playerByUsername(username));
         }
         boardRepository.save(board);
+        if (username != null) {
+            game.setCreatorBoardId(board.getId());
+        }
         return toResponse(game);
     }
 
     public GameResponseDTO joinGame(Long gameId, String username) {
+        ensureActorMatches(username);
         String effectiveUsername = username != null ? username : currentUsername();
         if (effectiveUsername == null) {
             throw new IllegalStateException("Authentication required");
         }
         AppUser player = playerByUsername(effectiveUsername);
-        Game game = repository.findById(gameId)
-                .orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = findGameForUpdate(gameId);
+        ensureSupportedGame(game);
         if (boardRepository.findByGame_IdAndPlayer_Id(gameId, player.getId()).isPresent()) {
             throw new IllegalStateException("Already joined this game");
         }
@@ -92,6 +96,33 @@ public class GameService {
         Board board = new Board(game);
         board.setPlayer(player);
         boardRepository.save(board);
+        return toResponse(game);
+    }
+
+    public GameResponseDTO ready(Long gameId) {
+        Game game = findGameForUpdate(gameId);
+        if (game.getCreatorBoardId() == null) {
+            throw new IllegalStateException("Legacy games cannot confirm fleets");
+        }
+        if (game.getStatus() != GameStatus.PENDING) {
+            throw new IllegalStateException("Game is not accepting fleet confirmations");
+        }
+        Board own = boardForPlacement(game, currentUsername());
+        if (own.getPlayer() == null || currentUsername() == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
+        if (own.isReady()) {
+            throw new IllegalStateException("Fleet already confirmed");
+        }
+        if (shipsOf(game, own).isEmpty()) {
+            throw new IllegalStateException("Fleet must contain at least one ship");
+        }
+        own.setReady(true);
+        List<Board> boards = boardRepository.findByGame_IdOrderByIdAsc(gameId);
+        if (boards.size() == 2 && boards.stream().allMatch(Board::isReady)) {
+            game.setTurnBoardId(game.getCreatorBoardId());
+            game.setStatus(GameStatus.IN_PROGRESS);
+        }
         return toResponse(game);
     }
 
@@ -146,12 +177,15 @@ public class GameService {
     }
 
     public GameResponseDTO placeShip(Long id, PlaceShipDTO dto, String username) {
-        Game game = findGame(id);
+        ensureActorMatches(username);
+        Game game = findGameForUpdate(id);
+        ensureSupportedGame(game);
         if (game.getStatus() == GameStatus.WON || game.getStatus() == GameStatus.CANCELLED) {
             throw new IllegalStateException("Cannot place ships on a finished or cancelled game");
         }
 
         Board board = boardForPlacement(game, username);
+        ensureFleetEditable(game, board);
         validateShipConfiguration(game, board, null,
                                   dto.shipName(), dto.length(),
                                   dto.startX(), dto.startY(),
@@ -170,7 +204,7 @@ public class GameService {
         game.addShip(ship);
         shipRepository.save(ship);
 
-        if (game.getStatus() == GameStatus.PENDING) {
+        if (game.getCreatorBoardId() == null && game.getStatus() == GameStatus.PENDING) {
             game.setStatus(GameStatus.IN_PROGRESS);
             repository.save(game);
         }
@@ -187,11 +221,12 @@ public class GameService {
     }
 
     public GameResponseDTO replaceShip(Long gameId, Long shipId, PlaceShipDTO dto) {
-        Game game = findGame(gameId);
+        Game game = findGameForUpdate(gameId);
+        ensureSupportedGame(game);
         Ship ship = findShip(gameId, shipId);
         // Comprobar el dueño antes de validar o modificar la configuración.
         ensureShipOwner(ship);
-        ensureShipEditable(game);
+        ensureShipEditable(game, ship.getBoard());
         validateShipConfiguration(game, ship.getBoard(), shipId, dto.shipName(), dto.length(),
                 dto.startX(), dto.startY(), dto.isHorizontal());
 
@@ -208,11 +243,12 @@ public class GameService {
         if (patch == null || !patch.isObject()) {
             throw new IllegalArgumentException("Patch body must be a JSON object");
         }
-        Game game = findGame(gameId);
+        Game game = findGameForUpdate(gameId);
+        ensureSupportedGame(game);
         Ship ship = findShip(gameId, shipId);
         // Comprobar el dueño antes de validar o modificar la configuración.
         ensureShipOwner(ship);
-        ensureShipEditable(game);
+        ensureShipEditable(game, ship.getBoard());
 
         String name = ship.getShipName();
         int length = ship.getLength();
@@ -267,11 +303,24 @@ public class GameService {
     }
 
     public GameResponseDTO attack(Long id, AttackDTO dto, String username) {
-        Game game = findGame(id);
+        ensureActorMatches(username);
+        Game game = findGameForUpdate(id);
+        ensureSupportedGame(game);
         if (game.getStatus() != GameStatus.IN_PROGRESS) {
             throw new IllegalStateException("Game is not in progress");
         }
 
+        if (dto.x() < 0 || dto.y() < 0 || dto.x() >= game.getBoardSize() || dto.y() >= game.getBoardSize()) {
+            throw new IllegalArgumentException("Position out of bounds");
+        }
+        Board actor = null;
+        if (game.getCreatorBoardId() != null) {
+            if (username == null) throw new AccessDeniedException("Authentication required");
+            actor = boardForPlacement(game, username);
+            if (!actor.getId().equals(game.getTurnBoardId())) {
+                throw new IllegalStateException("It is not your turn");
+            }
+        }
         Board targetBoard = targetBoard(game, username);
         boolean alreadyAttacked = attackRepository.findByGame_Id(id).stream()
                 .anyMatch(a -> a.getBoard().getId().equals(targetBoard.getId())
@@ -288,6 +337,14 @@ public class GameService {
                 .x(dto.x()).y(dto.y()).hit(hit).build());
         checkSunkShips(game, targetBoard, ships);
         checkGameOver(game, ships);
+        if (actor != null) {
+            if (game.getStatus() == GameStatus.WON) {
+                game.setWinnerBoardId(actor.getId());
+                game.setTurnBoardId(null);
+            } else {
+                game.setTurnBoardId(targetBoard.getId());
+            }
+        }
         return toResponse(game);
     }
 
@@ -313,7 +370,7 @@ public class GameService {
 
 
     public void cancelGame(Long id) {
-        Game game = findGame(id);
+        Game game = findGameForUpdate(id);
         game.cancel();
         repository.save(game);
     }
@@ -417,35 +474,32 @@ public class GameService {
                     .orElse(null);
         }
 
-        // Ni anónimos ni usuarios ajenos reciben flotas o ataques, incluso
-        // cuando la partida ha terminado y las flotas se revelan a sus jugadores.
+        // Ni anónimos ni usuarios ajenos reciben flotas o ataques.
         if (playerGame && ownBoard == null) {
             return new GameResponseDTO(game.getId(), game.getBoardSize(), game.getStatus().name(),
-                    game.getCreatedAt(), List.of(), List.of());
+                    game.getCreatedAt(), List.of(), List.of(), game.getCreatorBoardId(),
+                    game.getTurnBoardId(), game.getWinnerBoardId(), null);
         }
 
-        // Hasta la victoria, cada jugador solo ve las posiciones de su flota.
-        boolean revealAll = game.getStatus() == GameStatus.WON;
+        // No incluir objetos del rival, tampoco después de la victoria.
         Board viewerBoard = ownBoard;
         var ships = shipRepository.findByGame_Id(game.getId()).stream()
-                .map(s -> toShipResponse(s, !playerGame
-                        || revealAll
-                        || viewerBoard != null && s.getBoard().getId().equals(viewerBoard.getId())))
+                .filter(s -> !playerGame
+                        || viewerBoard != null && s.getBoard().getId().equals(viewerBoard.getId()))
+                .map(this::toShipResponse)
                 .toList();
 
         var attack = attackRepository.findByGame_Id(game.getId()).stream()
-                .map(a -> new GameResponseDTO.AttackDTO(a.getId(),a.getX(), a.getY(), a.isHit(),a.getCreatedAt()))
+                .map(a -> new GameResponseDTO.AttackDTO(a.getId(),a.getX(), a.getY(), a.isHit(),a.getCreatedAt(),
+                        a.getBoard().getId()))
                 .toList();
 
         return new GameResponseDTO(game.getId(), game.getBoardSize(), game.getStatus().name(),
-                game.getCreatedAt(), ships, attack);
+                game.getCreatedAt(), ships, attack, game.getCreatorBoardId(),
+                game.getTurnBoardId(), game.getWinnerBoardId(), ownBoard == null ? null : ownBoard.getId());
     }
 
-    private GameResponseDTO.ShipDTO toShipResponse(Ship ship, boolean visible) {
-        if (!visible) {
-            return new GameResponseDTO.ShipDTO(ship.getId(), ship.getShipName(),
-                    null, null, null, null, ship.isSunk());
-        }
+    private GameResponseDTO.ShipDTO toShipResponse(Ship ship) {
         return new GameResponseDTO.ShipDTO(ship.getId(), ship.getShipName(),
                 ship.getLength(), ship.getStartX(), ship.getStartY(),
                 ship.isHorizontal(), ship.isSunk());
@@ -456,6 +510,32 @@ public class GameService {
     private Game findGame(Long id) {
         return repository.findById(id).filter(Game::isActive)
                 .orElseThrow(() -> new GameNotFoundException(id));
+    }
+
+    private Game findGameForUpdate(Long id) {
+        return repository.findForUpdate(id).filter(Game::isActive)
+                .orElseThrow(() -> new GameNotFoundException(id));
+    }
+
+    private void ensureActorMatches(String username) {
+        String current = currentUsername();
+        if (current != null && username != null && !current.equals(username)) {
+            throw new AccessDeniedException("Actor does not match authenticated user");
+        }
+    }
+
+    // V10 owned games have no trustworthy creator/turn. Do not invent one.
+    private void ensureSupportedGame(Game game) {
+        if (game.getCreatorBoardId() == null && boardRepository.findByGame_IdOrderByIdAsc(game.getId())
+                .stream().anyMatch(board -> board.getPlayer() != null)) {
+            throw new IllegalStateException("Pre-V11 owned game cannot be continued");
+        }
+    }
+
+    private void ensureFleetEditable(Game game, Board board) {
+        if (game.getCreatorBoardId() != null && (board.isReady() || game.getStatus() != GameStatus.PENDING)) {
+            throw new IllegalStateException("Confirmed fleet cannot be changed");
+        }
     }
 
     private Ship findShip(Long gameId, Long shipId) {
@@ -476,7 +556,8 @@ public class GameService {
         }
     }
 
-    private void ensureShipEditable(Game game) {
+    private void ensureShipEditable(Game game, Board board) {
+        ensureFleetEditable(game, board);
         if (!game.isActive() || game.getStatus() == GameStatus.WON
                 || game.getStatus() == GameStatus.CANCELLED) {
             throw new IllegalStateException("Cannot edit ships on a finished or cancelled game");

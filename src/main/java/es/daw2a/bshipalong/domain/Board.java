@@ -23,6 +23,10 @@ public class Board {
     @Setter
     private AppUser player;
 
+    @Column(nullable = false)
+    @Setter
+    private boolean ready;
+
     protected Board() {}
     public Board(Game game) {
         this.game = game;

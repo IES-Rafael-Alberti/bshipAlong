@@ -52,6 +52,11 @@ public class GameController {
         return ResponseEntity.ok(service.joinGame(id, principal == null ? null : principal.getName()));
     }
 
+    @PostMapping("/{id}/ready")
+    public ResponseEntity<GameResponseDTO> ready(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(service.ready(id));
+    }
+
     @PostMapping("/{id}/ships")
     public ResponseEntity<GameResponseDTO> place(@PathVariable("id") Long id,
                                                  @Valid @RequestBody PlaceShipDTO dto,

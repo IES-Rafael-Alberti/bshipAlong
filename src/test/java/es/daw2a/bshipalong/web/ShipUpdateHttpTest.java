@@ -96,6 +96,9 @@ class ShipUpdateHttpTest {
         place(game, "B", 1, 4, 4, false);
         joinOpponentAndPlaceShip(game);
         Long shipId = shipId(game);
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + token())).andExpect(status().isOk());
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + tokens.issue("regression-opponent")))
+                .andExpect(status().isOk());
 
         mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + token()).contentType("application/json")
                         .content("{\"x\":7,\"y\":7}"))

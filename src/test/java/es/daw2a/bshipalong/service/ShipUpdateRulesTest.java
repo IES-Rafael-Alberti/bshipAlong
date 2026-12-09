@@ -106,17 +106,29 @@ class ShipUpdateRulesTest {
         Long gameId = game();
         Long shipId = place(gameId, "A", 2, 0, 0, true);
         place(gameId, "B", 1, 4, 4, false);
-        // El ataque heredado anónimo permite preparar el estado sin cambiar la flota del dueño.
-        service.attack(gameId, new es.daw2a.bshipalong.dto.AttackDTO(7, 7), null);
+        users.save(new AppUser("ship-opponent"));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ship-opponent", null, List.of()));
+        service.joinGame(gameId, "ship-opponent");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ship-owner", null, List.of()));
+        service.ready(gameId);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ship-opponent", null, List.of()));
+        service.placeShip(gameId, new PlaceShipDTO("Opponent", 1, 7, 7, true));
+        service.ready(gameId);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ship-owner", null, List.of()));
+        service.attack(gameId, new es.daw2a.bshipalong.dto.AttackDTO(6, 6));
 
         assertThatThrownBy(() -> service.replaceShip(gameId, shipId,
                 new PlaceShipDTO("A", 2, 0, 1, true)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Cannot edit ships after the first attack");
+                .hasMessage("Confirmed fleet cannot be changed");
         assertThatThrownBy(() -> service.patchShip(gameId, shipId,
                 json("{\"startY\":1}")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Cannot edit ships after the first attack");
+                .hasMessage("Confirmed fleet cannot be changed");
     }
 
     @Test void rejectsOverlapButAllowsOwnPosition() {

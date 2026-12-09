@@ -65,6 +65,7 @@ class GamePlayerAssociationTest {
         player("carol");
         Long gameId = createGame("alice");
 
+        authenticate("bob");
         service.joinGame(gameId, "bob");
 
         var gameBoards = boards.findByGame_IdOrderByIdAsc(gameId);
@@ -75,6 +76,7 @@ class GamePlayerAssociationTest {
         assertThatThrownBy(() -> service.joinGame(gameId, "bob"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Already joined this game");
+        authenticate("carol");
         assertThatThrownBy(() -> service.joinGame(gameId, "carol"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Game is full");
@@ -85,6 +87,7 @@ class GamePlayerAssociationTest {
         player("alice");
         player("bob");
         Long gameId = createGame("alice");
+        authenticate("bob");
         service.joinGame(gameId, "bob");
 
         authenticate("alice");
@@ -107,13 +110,16 @@ class GamePlayerAssociationTest {
         player("alice");
         player("bob");
         Long gameId = createGame("alice");
+        authenticate("bob");
         service.joinGame(gameId, "bob");
         authenticate("alice");
         service.placeShip(gameId, ship("Alice", 4, 4));
         authenticate("bob");
         service.placeShip(gameId, ship("Bob", 0, 0));
+        service.ready(gameId);
 
         authenticate("alice");
+        service.ready(gameId);
         var response = service.attack(gameId, new AttackDTO(0, 0));
 
         Board aliceBoard = boards.findByGame_IdOrderByIdAsc(gameId).get(0);
@@ -124,14 +130,16 @@ class GamePlayerAssociationTest {
             assertThat(attack.isHit()).isTrue();
         });
         assertThat(response.ships()).anyMatch(s -> s.shipName().equals("Alice") && !s.sunk());
-        assertThat(response.ships()).anyMatch(s -> s.shipName().equals("Bob") && s.sunk());
+        assertThat(response.ships()).noneMatch(s -> s.shipName().equals("Bob"));
+        assertThat(ships.findByGame_Id(gameId)).anyMatch(s -> s.getShipName().equals("Bob") && s.isSunk());
     }
 
     @Test
-    void responseMasksOpponentFleetPositions() {
+    void responseOmitsOpponentFleet() {
         player("alice");
         player("bob");
         Long gameId = createGame("alice");
+        authenticate("bob");
         service.joinGame(gameId, "bob");
         authenticate("alice");
         service.placeShip(gameId, ship("Alice", 1, 1));
@@ -141,19 +149,12 @@ class GamePlayerAssociationTest {
         authenticate("alice");
         var response = service.getGame(gameId);
         var own = response.ships().stream().filter(s -> s.shipName().equals("Alice")).findFirst().orElseThrow();
-        var opponent = response.ships().stream().filter(s -> s.shipName().equals("Bob")).findFirst().orElseThrow();
 
         assertThat(own.startX()).isEqualTo(1);
         assertThat(own.startY()).isEqualTo(1);
         assertThat(own.length()).isEqualTo(1);
         assertThat(own.isHorizontal()).isTrue();
-        assertThat(opponent.id()).isNotNull();
-        assertThat(opponent.shipName()).isEqualTo("Bob");
-        assertThat(opponent.sunk()).isFalse();
-        assertThat(opponent.startX()).isNull();
-        assertThat(opponent.startY()).isNull();
-        assertThat(opponent.length()).isNull();
-        assertThat(opponent.isHorizontal()).isNull();
+        assertThat(response.ships()).noneMatch(s -> s.shipName().equals("Bob"));
     }
 
     @Test

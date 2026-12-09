@@ -31,6 +31,12 @@ No subas la clave al repositorio ni reutilices esta configuración en producció
 4. `DELETE /api/games/{id}` requiere `ADMIN`: devuelve `401` sin token,
    `403` con un token de `PLAYER` y `204` si un `ADMIN` cancela una partida
    que se puede cancelar.
+5. Los dos participantes colocan sus barcos y confirman con
+   `POST /api/games/{id}/ready`. Cada flota debe tener al menos un barco válido.
+   Al confirmar queda congelada; cuando ambos confirman, empieza el creador.
+   Un ataque válido pasa el turno al rival, salvo si hunde su último barco.
+   La respuesta informa de `ownBoardId`, `creatorBoardId`, `turnBoardId` y
+   `winnerBoardId`; los ataques incluyen `targetBoardId`.
 
 ### Privacidad de la flota
 
@@ -38,13 +44,16 @@ No subas la clave al repositorio ni reutilices esta configuración en producció
 jugadores no revela la flota a quien no participa:
 
 - sin token, o con una cuenta que no se ha unido: `ships` y `attacks` vacíos;
-- participante: su flota completa y la rival con posiciones a `null`;
-- cuando la partida está en `WON`: ambas flotas completas para los participantes.
+- participante: únicamente su flota completa y los resultados de los ataques;
+- en `WON` tampoco se incluyen objetos de barcos rivales.
 - `PUT/PATCH` de barcos solo los puede realizar el dueño; otros usuarios reciben
   `403`. No se puede entrar en partidas heredadas con tableros sin dueño (`409`).
 
 Las partidas heredadas sin dueño (anteriores a V10) conservan la respuesta
 completa anónima; no se crean nuevas por HTTP ni se admite unirse a ellas.
+Las partidas con dueño anteriores a V11 no tienen creador ni turno fiables:
+pueden consultarse con su privacidad, pero no continuarse ni recibir nuevos
+participantes. No se asigna un creador retrospectivamente.
 
 Consulta la [guía de tableros y privacidad](docs/guia-tableros-y-privacidad.md)
 para recorrer el modelo, las operaciones y las comprobaciones.

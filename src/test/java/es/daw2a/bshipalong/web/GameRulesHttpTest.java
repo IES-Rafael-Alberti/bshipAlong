@@ -45,11 +45,13 @@ class GameRulesHttpTest {
                 {"shipName":"A","length":1,"startX":0,"startY":0,"isHorizontal":true}
                 """))
                 .andExpect(status().isCreated()).andExpect(header().string("Location", game))
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.status").value("PENDING"));
         mvc.perform(post(game + "/ships").header("Authorization", "Bearer " + opponent).contentType("application/json").content("""
                 {"shipName":"B","length":1,"startX":0,"startY":0,"isHorizontal":true}
                 """))
                 .andExpect(status().isCreated());
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + token())).andExpect(status().isOk());
+        mvc.perform(post(game + "/ready").header("Authorization", "Bearer " + opponent)).andExpect(status().isOk());
         mvc.perform(post(game + "/attacks").header("Authorization", "Bearer " + token()).contentType("application/json")
                         .content("{\"x\":0,\"y\":0}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("WON"));

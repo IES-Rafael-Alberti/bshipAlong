@@ -11,8 +11,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface GameRepository extends JpaRepository<Game, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from Game g where g.id = :id")
+    Optional<Game> findForUpdate(@Param("id") Long id);
     List<Game> findByActiveTrueAndStatus(GameStatus status);
 
     @Query("select g from Game g where g.active = true and g.boardSize >= :minSize")
