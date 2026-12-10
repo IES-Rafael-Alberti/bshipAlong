@@ -53,9 +53,8 @@ public class UserController {
         if (account.getUsername().equals(principal.getName())) {
             throw new IllegalStateException("Cannot deactivate your own account");
         }
-        if (account.isActive()) {
-            account.deactivate();
-            users.save(account);
+        if (users.deactivateActiveUser(id) == 0 && !users.existsById(id)) {
+            throw new UserNotFoundException(id);
         }
         return ResponseEntity.noContent().build();
     }

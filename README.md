@@ -69,3 +69,34 @@ No hay credenciales por defecto y no se eleva una cuenta ya existente.
 La suite habitual usa H2. Si pruebas la API desde un cliente web local,
 el origen CORS permitido es `http://localhost:5173`; puedes cambiarlo con
 `APP_CORS_ALLOWEDORIGIN`.
+
+## Avatar de la cuenta
+
+El alta sigue siendo JSON. Después de iniciar sesión, `GET /api/users/me/avatar`
+devuelve el avatar propio o uno genérico en PNG; `PUT /api/users/me/avatar`
+recibe `multipart/form-data` con la parte `avatar`. Ambos requieren Bearer.
+Se admiten imágenes PNG o JPEG reales de hasta 1.000.000 bytes y 4.000.000
+píxeles. La petición multipart está limitada a 1100 KB. Se comprueba el
+contenido, no el nombre ni el tipo declarado; se reencodea a PNG sin metadatos.
+Una parte vacía o una imagen reconocida pero dañada produce 400; datos no
+reconocibles o un formato no admitido producen 415. Superar un límite produce
+413 con código `PAYLOAD_TOO_LARGE`. El archivo previo se conserva ante rechazos.
+
+Con H2 en memoria, cada arranque usa un directorio temporal privado nuevo,
+independientemente de `app.storage.avatars-path`, y lo elimina al apagarse
+normalmente. Un cierre forzado puede dejar archivos temporales. Con una base
+persistente, incluidos PostgreSQL y H2 en disco, los PNG se guardan bajo
+`app.storage.avatars-path`. V12 añade a la cuenta una clave relativa aleatoria
+distinta por subida; no se utiliza el nombre del cliente ni el ID de la cuenta.
+El fichero se escribe antes de guardar la clave y la imagen anterior no se borra:
+un fallo o reemplazo puede dejar ficheros huérfanos. Su limpieza se aplaza y no
+debe borrar ficheros referenciados por cuentas activas. Los antiguos ficheros
+por ID no se migran automáticamente: se muestra el avatar genérico hasta una
+nueva subida. Mantén juntos los respaldos de la base y del directorio, que debe
+estar fuera de rutas públicas; `data/` está ignorado por Git. Si se configura
+otra ruta dentro del repositorio, debe ignorarse también.
+
+[Evolución del diseño](docs/evolucion-diseno.md): por qué la subida de avatar
+y la baja actualizan campos distintos. Antes de exponer la API fuera del
+entorno de aula, configura una cuota de almacenamiento o un mecanismo seguro
+de limpieza de ficheros sin referencia.

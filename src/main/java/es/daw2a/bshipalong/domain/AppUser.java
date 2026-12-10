@@ -24,6 +24,9 @@ public class AppUser {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "avatar_path", length = 40)
+    private String avatarPath;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "user_role",
             joinColumns = @JoinColumn(name = "user_id"),
@@ -35,6 +38,8 @@ public class AppUser {
     public void changePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
     }
+
+    public void changeAvatarPath(String avatarPath) { this.avatarPath = avatarPath; }
 
     public void addRole(AppRole role) { roles.add(role); }
     public void removeRole(AppRole role) { roles.remove(role); }

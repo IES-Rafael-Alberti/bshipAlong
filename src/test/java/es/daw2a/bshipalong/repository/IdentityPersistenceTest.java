@@ -22,6 +22,28 @@ class IdentityPersistenceTest {
     @Autowired EntityManager em;
 
     @Test
+    void partialAvatarAndDeactivationUpdatesDoNotOverwriteEachOther() {
+        var user = users.saveAndFlush(new AppUser("partial-updates"));
+        Long id = user.getId();
+        em.clear();
+        var staleForDeactivation = users.findById(id).orElseThrow();
+        em.detach(staleForDeactivation);
+        assertThat(users.updateAvatarForActiveUser(id, "first.png")).isEqualTo(1);
+        assertThat(users.deactivateActiveUser(staleForDeactivation.getId())).isEqualTo(1);
+        var inactive = users.findById(id).orElseThrow();
+        assertThat(inactive.isActive()).isFalse();
+        assertThat(inactive.getAvatarPath()).isEqualTo("first.png");
+        em.detach(inactive);
+        assertThat(users.updateAvatarForActiveUser(id, "second.png")).isZero();
+        assertThat(users.deactivateActiveUser(id)).isZero();
+        var result = users.findById(id).orElseThrow();
+        assertThat(result.isActive()).isFalse();
+        assertThat(result.getAvatarPath()).isEqualTo("first.png");
+        assertThat(users.updateAvatarForActiveUser(-1L, "missing.png")).isZero();
+        assertThat(users.deactivateActiveUser(-1L)).isZero();
+    }
+
+    @Test
     void userCanExistWithoutProfile() {
         var user = users.saveAndFlush(new AppUser("ana"));
         assertThat(profiles.findByUser_Id(user.getId())).isEmpty();

@@ -14,9 +14,29 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorPayload> status(ResponseStatusException ex) {
+        if (ex.getStatusCode().value() == 413) {
+            return ResponseEntity.status(413).body(new ErrorPayload("PAYLOAD_TOO_LARGE", "Avatar is too large"));
+        }
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(new ErrorPayload("AVATAR_ERROR", "Invalid avatar request"));
+    }
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorPayload> uploadTooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(413).body(new ErrorPayload("PAYLOAD_TOO_LARGE", "Avatar is too large"));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorPayload> missingPart(MissingServletRequestPartException ex) {
+        return ResponseEntity.badRequest().body(new ErrorPayload("BAD_REQUEST", "Avatar part is required"));
+    }
     @ExceptionHandler(GameNotFoundException.class)
     public ResponseEntity<ErrorPayload> missing(GameNotFoundException ex) {
         return ResponseEntity.status(404).body(new ErrorPayload("NOT_FOUND", ex.getMessage()));

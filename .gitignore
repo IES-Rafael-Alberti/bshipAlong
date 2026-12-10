@@ -36,3 +36,4 @@ build/
 # Credenciales de desarrollo; nunca versionar el fichero real.
 .env
 .env.local
+/data/
